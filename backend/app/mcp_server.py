@@ -167,6 +167,10 @@ def get_document_excerpt(
         )
 
 
+# Build the mounted ASGI endpoint once; the host FastAPI lifespan starts its session manager.
+mcp_http_app = mcp.streamable_http_app()
+
+
 # Local MCP clients launch this module over stdio. The HTTP endpoint is mounted
 # into the main FastAPI application at /mcp.
 if __name__ == "__main__":
