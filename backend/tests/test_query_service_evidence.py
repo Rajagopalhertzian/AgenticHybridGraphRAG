@@ -1,9 +1,10 @@
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
-from app.models.entities import Chunk, Document, DocumentPermission, User, Workspace, WorkspaceMember
+from app.models.entities import Chunk, Document, User, Workspace, WorkspaceMember
 from app.services.query_service import QueryService
 
 
@@ -117,6 +118,6 @@ def test_graph_evidence_rejects_restricted_document_and_stale_chunk(query_db):
 
 def test_workspace_membership_is_required(query_db):
     db, member, *_ = query_db
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(HTTPException) as exc:
         QueryService._require_workspace(db, "another-workspace", member)
     assert getattr(exc.value, "status_code", None) == 404
