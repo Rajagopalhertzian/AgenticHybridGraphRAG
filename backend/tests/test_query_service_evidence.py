@@ -112,3 +112,11 @@ def test_graph_evidence_rejects_restricted_document_and_stale_chunk(query_db):
     assert len(result) == 1
     assert result[0]["document_id"] == public_doc.id
     assert len(claims) == 1
+
+
+
+def test_workspace_membership_is_required(query_db):
+    db, member, *_ = query_db
+    with pytest.raises(Exception) as exc:
+        QueryService._require_workspace(db, "another-workspace", member)
+    assert getattr(exc.value, "status_code", None) == 404
