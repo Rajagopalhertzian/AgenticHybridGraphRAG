@@ -28,7 +28,7 @@ def test_stdio_token_comes_only_from_server_environment(monkeypatch):
     assert mcp_server._bearer_token(ctx) == "stdio-token"
 
 
-def test_authenticated_session_resolves_user_from_signed_application_jwt(monkeypatch):
+def test_authenticated_session_resolves_user_and_workspace_from_scoped_jwt(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     with Session(engine) as setup:
@@ -41,9 +41,10 @@ def test_authenticated_session_resolves_user_from_signed_application_jwt(monkeyp
     monkeypatch.setattr(mcp_server, "SessionLocal", lambda: Session(engine))
     token = create_mcp_access_token("mcp-user", "mcp-workspace")
     ctx = _context({"authorization": f"Bearer {token}"})
-    with mcp_server._authenticated_session(ctx) as (db, user):
+    with mcp_server._authenticated_session(ctx) as (db, user, workspace_id):
         assert user.id == "mcp-user"
-        assert db.get(Workspace, "mcp-workspace") is not None
+        assert workspace_id == "mcp-workspace"
+        assert db.get(Workspace, workspace_id) is not None
     engine.dispose()
 
 
