@@ -17,8 +17,8 @@ from app.models.entities import (
 )
 from app.schemas import ChatRequest, ChatResponse, Citation
 from app.services.generation import generate_answer
-from app.services.graph_store import graph_search, query_entities
-from app.services.retrieval import retrieve
+from app.services.graph_store import graph_search
+from app.services.retrieval import query_entities, retrieve
 
 
 class QueryService:
