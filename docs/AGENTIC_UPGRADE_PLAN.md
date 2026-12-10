@@ -12,7 +12,7 @@ This repository is an independent implementation derived from the HybridGraphRAG
 
 ## Phase 1 — Policy and routing foundation
 
-Status: implemented in the initial branch/main commits; automated CI execution is still pending verification.
+Status: implemented and verified by the successful baseline CI run.
 
 - Typed query intent, retrieval strategy, risk and bounded execution plan.
 - Deterministic routing for document Q&A, summaries, comparisons and relationship questions.
