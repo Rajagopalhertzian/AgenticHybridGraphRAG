@@ -23,7 +23,7 @@ def assess_user_input(text: str, *, max_chars: int = 8000) -> InputAssessment:
         return InputAssessment("", False, "high", "empty_input")
     if len(normalized) > max_chars:
         return InputAssessment(normalized[:max_chars], False, "high", "input_too_long")
-    if any(unicodedata.category(ch) == "Cc" and ch not in "\\n\\r\\t" for ch in normalized):
+    if any(unicodedata.category(ch) == "Cc" and ch not in "\n\r\t" for ch in normalized):
         return InputAssessment(normalized, False, "high", "control_character")
     lowered = normalized.casefold()
     suspicious = any(marker in lowered for marker in _INJECTION_MARKERS)
