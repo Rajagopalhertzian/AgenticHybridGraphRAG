@@ -1,0 +1,22 @@
+# Roadmap
+
+## Included now
+- FastAPI application, initial JWT auth and workspace owner membership
+- PDF upload, page extraction and chunking
+- FastEmbed embeddings and Qdrant dense search
+- BM25 lexical search and RRF fusion
+- Groq grounded generation
+- Optional Neo4j claim extraction/storage
+- React starter UI and Docker Compose
+
+## Next milestones
+1. Durable Modal worker dispatch and recoverable job ledger.
+2. LlamaParse adapter, OCR and parser fallback.
+3. Alembic migrations and full organization/member management.
+4. Document versions and atomic index activation.
+5. Typed graph ontology, entity resolution and safe traversal templates.
+6. Leiden community detection and versioned community reports.
+7. Adaptive query routing and global GraphRAG map-reduce.
+8. Citation validation, graph explorer and full conversation APIs.
+9. RAGAS/custom benchmark, Langfuse and Prometheus.
+10. Security hardening and Modal deployment validation.
