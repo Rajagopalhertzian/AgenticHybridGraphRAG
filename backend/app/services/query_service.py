@@ -1,0 +1,348 @@
+import json
+import time
+import uuid
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agentic.evidence import validate_citation_labels
+from app.agentic.input_policy import assess_user_input
+from app.agentic.planner import build_query_plan
+from app.agentic.policy import authorize_plan
+from app.core.security import require_document_access
+from app.models.entities import (
+    AuditEvent, Chunk, Conversation, Document, Message, User, Workspace,
+    WorkspaceMember,
+)
+from app.schemas import ChatRequest, ChatResponse, Citation
+from app.services.generation import generate_answer
+from app.services.graph_store import graph_search, query_entities
+from app.services.retrieval import retrieve
+
+
+class QueryService:
+    """Canonical authorized query path shared by REST and future MCP adapters."""
+
+    def execute(
+        self,
+        db: Session,
+        *,
+        workspace_id: str,
+        user: User,
+        request: ChatRequest,
+        persist_conversation: bool = True,
+    ) -> ChatResponse:
+        started = time.perf_counter()
+        assessment = assess_user_input(request.question)
+        if not assessment.allowed:
+            raise HTTPException(
+                400,
+                {
+                    "code": assessment.reason_code,
+                    "message": "The question is empty, too long, or contains unsupported control characters.",
+                },
+            )
+
+        question = assessment.normalized_text
+        plan = build_query_plan(
+            question,
+            requested_mode=request.retrieval_mode,
+            requested_top_k=request.top_k,
+            requested_graph_depth=request.graph_depth,
+            suspicious_instruction=assessment.suspicious_instruction,
+        )
+        decision = authorize_plan(plan)
+        if not decision.allowed:
+            raise HTTPException(
+                422,
+                {
+                    "status": decision.status,
+                    "code": decision.reason_code,
+                    "message": decision.user_message,
+                },
+            )
+
+        self._require_workspace(db, workspace_id, user)
+        allowed_ids = self._authorized_indexed_document_ids(db, workspace_id, user)
+        if request.document_ids is not None:
+            if not set(request.document_ids).issubset(set(allowed_ids)):
+                raise HTTPException(
+                    400,
+                    "One or more selected documents are not indexed or permitted in this workspace",
+                )
+            allowed_ids = list(dict.fromkeys(request.document_ids))
+
+        conversation = None
+        if persist_conversation and request.conversation_id:
+            conversation = db.get(Conversation, request.conversation_id)
+            if (
+                not conversation
+                or conversation.workspace_id != workspace_id
+                or conversation.user_id != user.id
+            ):
+                raise HTTPException(404, "Conversation not found")
+
+        effective_mode = plan.retrieval_strategy.value
+        retrieval_details = {}
+        if effective_mode == "graph":
+            raw_evidence = []
+        else:
+            raw_evidence, retrieval_details = retrieve(
+                db,
+                workspace_id,
+                question,
+                plan.top_k,
+                mode="vector" if effective_mode == "vector" else "hybrid",
+                document_ids=allowed_ids,
+                include_trace=True,
+            )
+        evidence = self._validate_vector_evidence(db, raw_evidence, workspace_id, user, allowed_ids)
+
+        raw_claims = []
+        if effective_mode in {"graph", "hybrid"} and allowed_ids:
+            try:
+                raw_claims = graph_search(
+                    workspace_id,
+                    query_entities(question),
+                    document_ids=allowed_ids,
+                    depth=plan.graph_depth,
+                )
+            except Exception:
+                # Graph is an optional retrieval channel; vector evidence remains usable.
+                raw_claims = []
+        graph_evidence, claims = self._validate_graph_evidence(
+            db, raw_claims, workspace_id, user, allowed_ids
+        )
+
+        answer = generate_answer(question, evidence, claims)
+        citations = [
+            Citation(
+                citation_type="vector",
+                citation_label=f"S{i}",
+                document_id=item["document_id"],
+                filename=item["filename"],
+                page_number=item["page_number"],
+                chunk_id=item["chunk_id"],
+                quote=item["text"][:500],
+            )
+            for i, item in enumerate(evidence, 1)
+        ]
+        citations.extend(
+            Citation(
+                citation_type="graph",
+                citation_label=f"G{i}",
+                document_id=item["document_id"],
+                filename=item["filename"],
+                page_number=item["page_number"],
+                chunk_id=item["chunk_id"],
+                quote=f'{item["subject"]} —{item["predicate"]}→ {item["object"]}',
+            )
+            for i, item in enumerate(graph_evidence, 1)
+        )
+        valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
+        valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
+        answer, invalid_citations = validate_citation_labels(answer, valid_labels)
+
+        conversation_id = None
+        message_id = None
+        if persist_conversation:
+            if conversation is None:
+                conversation = Conversation(
+                    workspace_id=workspace_id,
+                    user_id=user.id,
+                    title=question[:100],
+                )
+                db.add(conversation)
+                db.flush()
+            db.add(Message(conversation_id=conversation.id, role="user", content=question))
+            assistant_message = Message(
+                conversation_id=conversation.id,
+                role="assistant",
+                content=answer,
+            )
+            db.add(assistant_message)
+            db.flush()
+            conversation_id = conversation.id
+            message_id = assistant_message.id
+
+        audit_id = conversation_id or str(uuid.uuid4())
+        db.add(
+            AuditEvent(
+                workspace_id=workspace_id,
+                user_id=user.id,
+                action="chat.answered" if persist_conversation else "knowledge.queried",
+                resource_type="conversation" if persist_conversation else "query",
+                resource_id=audit_id,
+                metadata_json=json.dumps(
+                    {
+                        "retrieval_mode": effective_mode,
+                        "source_count": len(evidence) + len(graph_evidence),
+                    }
+                ),
+            )
+        )
+        db.commit()
+
+        context_chars = sum(len(item["text"]) for item in evidence) + sum(
+            len(str(item)) for item in graph_evidence
+        )
+        trace = {
+            "mode": effective_mode,
+            "workspace_id": workspace_id,
+            "document_filter": allowed_ids,
+            "graph_depth": plan.graph_depth,
+            "vector_candidates": retrieval_details.get("vector_candidates", []),
+            "lexical_candidates": retrieval_details.get("lexical_candidates", []),
+            "rrf_results": retrieval_details.get("rrf_results", []),
+            "graph_claims": graph_evidence,
+            "final_context_sources": len(evidence) + len(graph_evidence),
+            "estimated_context_tokens": context_chars // 4,
+            "query_plan": plan.model_dump(mode="json"),
+            "policy_reason": decision.reason_code,
+            "invalid_citation_labels": invalid_citations,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+        }
+        strategy = (
+            [effective_mode]
+            if effective_mode == "graph"
+            else ["dense"]
+            + (["bm25"] if effective_mode == "hybrid" else [])
+            + (["graph"] if claims else [])
+        )
+        return ChatResponse(
+            answer=answer,
+            strategy=strategy,
+            citations=citations,
+            evidence_quality="supported" if (evidence or graph_evidence) else "insufficient_evidence",
+            conversation_id=conversation_id,
+            message_id=message_id,
+            graph_evidence=graph_evidence,
+            retrieval_trace=trace,
+        )
+
+    @staticmethod
+    def _require_workspace(db: Session, workspace_id: str, user: User) -> Workspace:
+        membership = db.scalar(
+            select(WorkspaceMember).where(
+                WorkspaceMember.workspace_id == workspace_id,
+                WorkspaceMember.user_id == user.id,
+            )
+        )
+        if not membership:
+            raise HTTPException(404, "Workspace not found")
+        workspace = db.get(Workspace, workspace_id)
+        if not workspace:
+            raise HTTPException(404, "Workspace not found")
+        return workspace
+
+    @staticmethod
+    def _authorized_indexed_document_ids(
+        db: Session, workspace_id: str, user: User
+    ) -> list[str]:
+        documents = db.scalars(
+            select(Document).where(
+                Document.workspace_id == workspace_id,
+                Document.status == "indexed",
+            )
+        ).all()
+        allowed = []
+        for document in documents:
+            try:
+                require_document_access(db, document, user, "read")
+            except HTTPException:
+                continue
+            allowed.append(document.id)
+        return allowed
+
+    @staticmethod
+    def _validate_vector_evidence(
+        db: Session,
+        candidates: list[dict],
+        workspace_id: str,
+        user: User,
+        allowed_ids: list[str],
+    ) -> list[dict]:
+        """Rebuild evidence from canonical SQL rows, never from vector payload text."""
+        validated = []
+        seen = set()
+        for candidate in candidates:
+            chunk_id = candidate.get("chunk_id")
+            chunk = db.get(Chunk, chunk_id) if chunk_id else None
+            if not chunk or chunk.id in seen or chunk.document_id not in allowed_ids:
+                continue
+            document = db.get(Document, chunk.document_id)
+            if (
+                not document
+                or document.workspace_id != workspace_id
+                or document.status != "indexed"
+            ):
+                continue
+            try:
+                require_document_access(db, document, user, "read")
+            except HTTPException:
+                continue
+            seen.add(chunk.id)
+            validated.append(
+                {
+                    "chunk_id": chunk.id,
+                    "document_id": document.id,
+                    "filename": document.filename,
+                    "page_number": chunk.page_number,
+                    "text": chunk.text,
+                    "score": candidate.get("score"),
+                }
+            )
+        return validated
+
+    @staticmethod
+    def _validate_graph_evidence(
+        db: Session,
+        candidates: list[dict],
+        workspace_id: str,
+        user: User,
+        allowed_ids: list[str],
+    ) -> tuple[list[dict], list[dict]]:
+        validated = []
+        claims = []
+        seen = set()
+        for candidate in candidates:
+            document_id = candidate.get("document_id")
+            chunk_id = candidate.get("chunk_id")
+            if not document_id or document_id not in allowed_ids or not chunk_id:
+                continue
+            document = db.get(Document, document_id)
+            chunk = db.get(Chunk, chunk_id)
+            if (
+                not document
+                or not chunk
+                or chunk.document_id != document.id
+                or document.workspace_id != workspace_id
+                or document.status != "indexed"
+            ):
+                continue
+            try:
+                require_document_access(db, document, user, "read")
+            except HTTPException:
+                continue
+            key = (document.id, chunk.id, candidate.get("subject"), candidate.get("predicate"), candidate.get("object"))
+            if key in seen:
+                continue
+            seen.add(key)
+            item = {
+                "subject": candidate.get("subject"),
+                "predicate": candidate.get("predicate"),
+                "object": candidate.get("object"),
+                "document_id": document.id,
+                "filename": document.filename,
+                "page_number": chunk.page_number,
+                "chunk_id": chunk.id,
+                "path_entities": candidate.get("path_entities", []),
+                "hop_count": candidate.get("hop_count", 1),
+            }
+            validated.append(item)
+            claims.append(item)
+        return validated, claims
+
+
+query_service = QueryService()
