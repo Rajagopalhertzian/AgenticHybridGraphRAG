@@ -26,7 +26,7 @@ Important boundary: injection-marker detection is heuristic only. It is not trea
 
 ## Phase 2 — Canonical query service and evidence boundary
 
-Status: implementation committed; awaiting the Phase 2 CI run.
+Status: implemented; CI verification tracked in the current Actions run.
 
 - Extract the REST chat flow into one QueryService.
 - Ensure workspace membership and document ACL checks happen before retrieval and before evidence reaches the model.
@@ -38,6 +38,8 @@ Status: implementation committed; awaiting the Phase 2 CI run.
 
 ## Phase 3 — Read-only MCP
 
+Status: implementation committed; CI verification pending.
+
 - Add the official MCP Python SDK with a pinned compatible version.
 - Provide Streamable HTTP for remote clients and stdio for local development.
 - Expose only narrowly scoped tools:
@@ -47,8 +49,10 @@ Status: implementation committed; awaiting the Phase 2 CI run.
   - get_document_excerpt
 - Derive user/workspace identity from authenticated server context; never trust a caller-supplied user ID or tenant ID.
 - Reuse QueryService and existing ACL checks for every operation.
-- Add tool schemas, timeouts, result limits, audit events and MCP-specific authorization tests.
+- Add tool schemas, bounded result limits, audit events and MCP-specific authorization tests. Request execution inherits the API's rate limiting; provider and per-user execution budgets remain Phase 5 hardening.
 - No standalone Search interface or API.
+
+Implementation: `backend/app/mcp_server.py`, `backend/app/services/query_service.py`, and [MCP setup/security guide](MCP.md). HTTP uses the FastAPI-mounted Streamable HTTP endpoint at `/mcp`; stdio uses `python -m app.mcp_server` with `MCP_ACCESS_TOKEN` in the process environment. The existing application JWT authenticates the caller. A workspace ID is only a selector and is validated against the authenticated user's membership.
 
 ## Phase 4 — Bounded orchestration and output verification
 
