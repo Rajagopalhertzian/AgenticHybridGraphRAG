@@ -33,7 +33,7 @@ $env:MCP_ACCESS_TOKEN = "<access_token>"
 python -m app.mcp_server
 ```
 
-Tokens expire according to `ACCESS_TOKEN_EXPIRE_MINUTES`; obtain a new token by logging in again.
+Tokens expire according to `ACCESS_TOKEN_EXPIRE_MINUTES`; obtain a new REST login token and exchange it again when needed.
 
 ## Host and origin allowlists
 
@@ -60,10 +60,10 @@ All tools are read-only with respect to user content. They do not upload, delete
 
 1. Start the stack: `docker compose up --build -d`.
 2. Register or log in through the REST API and copy the returned `access_token`.
-3. Connect an MCP client to `http://localhost:8001/mcp` using the bearer token.
-4. Call `get_document_metadata` with a document ID visible to that user.
-5. Call `retrieve_evidence` with a question; the workspace is taken from the MCP token.
-6. Confirm a restricted document without an explicit grant returns not found, and a workspace the user does not belong to is rejected.
+3. Exchange the REST token for a scoped token with `POST /api/v1/workspaces/{workspace_id}/mcp-token` and `Authorization: Bearer <REST token>`.
+4. Connect an MCP client to `http://localhost:8001/mcp` using `Authorization: Bearer <scoped MCP token>`.
+5. Call `get_document_metadata` with a document ID in the token's workspace, then call `retrieve_evidence` with a question.
+6. Confirm a restricted document without an explicit grant returns not found, and that the REST token or a token scoped to a different workspace cannot access MCP tools.
 
 For stdio, set `MCP_ACCESS_TOKEN` and launch `python -m app.mcp_server` from `backend`.
 
