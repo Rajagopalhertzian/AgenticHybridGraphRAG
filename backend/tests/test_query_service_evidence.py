@@ -121,3 +121,58 @@ def test_workspace_membership_is_required(query_db):
     with pytest.raises(HTTPException) as exc:
         QueryService._require_workspace(db, "another-workspace", member)
     assert getattr(exc.value, "status_code", None) == 404
+
+
+def test_document_metadata_requires_read_access_and_returns_allowlisted_fields(query_db):
+    from app.services.query_service import QueryService
+
+    db, member, public_doc, restricted_doc, *_ = query_db
+    service = QueryService()
+    metadata = service.get_document_metadata(db, user=member, document_id=public_doc.id)
+    assert metadata["document_id"] == public_doc.id
+    assert metadata["filename"] == "public.pdf"
+    assert "file_path" not in metadata
+    with pytest.raises(HTTPException) as exc:
+        service.get_document_metadata(db, user=member, document_id=restricted_doc.id)
+    assert exc.value.status_code == 404
+
+
+def test_document_excerpt_is_acl_checked_and_character_bounded(query_db):
+    from app.services.query_service import QueryService
+
+    db, member, public_doc, restricted_doc, public_chunk, _ = query_db
+    service = QueryService()
+    result = service.get_document_excerpt(
+        db, user=member, document_id=public_doc.id, page_number=3, max_chars=12
+    )
+    assert result["excerpts"][0]["chunk_id"] == public_chunk.id
+    assert result["excerpts"][0]["text"] == "Canonical au"
+    assert result["truncated"] is True
+    with pytest.raises(HTTPException) as exc:
+        service.get_document_excerpt(db, user=member, document_id=restricted_doc.id)
+    assert exc.value.status_code == 404
+
+
+def test_retrieve_evidence_returns_canonical_chunks_without_answer_generation(query_db, monkeypatch):
+    from app.schemas import ChatRequest
+    import app.services.query_service as query_module
+
+    db, member, public_doc, _, public_chunk, _ = query_db
+    monkeypatch.setattr(
+        query_module,
+        "retrieve",
+        lambda *args, **kwargs: (
+            [{"chunk_id": public_chunk.id, "text": "spoofed vector text"}],
+            {"vector_candidates": [], "lexical_candidates": []},
+        ),
+    )
+    result = QueryService().retrieve_evidence(
+        db,
+        workspace_id="ws",
+        user=member,
+        request=ChatRequest(question="What does the document say?", retrieval_mode="vector"),
+    )
+    assert len(result["evidence"]) == 1
+    assert result["evidence"][0]["document_id"] == public_doc.id
+    assert result["evidence"][0]["text"] == "Canonical authorized source text."
+    assert "answer" not in result
