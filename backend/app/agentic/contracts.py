@@ -11,7 +11,7 @@ class QueryIntent(StrEnum):
 
 class RetrievalStrategy(StrEnum):
     NONE = "none"
-    DENSE = "dense"
+    DENSE = "vector"
     HYBRID = "hybrid"
     GRAPH = "graph"
 
