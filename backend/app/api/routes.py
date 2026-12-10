@@ -16,6 +16,7 @@ from app.services.vector_store import delete_document as delete_vectors
 from app.agentic.input_policy import assess_user_input
 from app.agentic.planner import build_query_plan
 from app.agentic.policy import authorize_plan
+from app.agentic.evidence import validate_citation_labels
 
 router = APIRouter()
 
@@ -182,6 +183,9 @@ def chat(workspace_id: str, payload: ChatRequest, db: Session = Depends(get_db),
             citations.append(Citation(citation_type="graph",citation_label=f"G{len(graph_evidence)}",
                 document_id=doc.id,filename=doc.filename,page_number=chunk.page_number,chunk_id=chunk.id,
                 quote=f'{claim.get("subject")} —{claim.get("predicate")}→ {claim.get("object")}'))
+    valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
+    valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
+    answer, invalid_citations = validate_citation_labels(answer, valid_labels)
     if payload.conversation_id:
         conversation = db.get(Conversation, payload.conversation_id)
         if not conversation or conversation.workspace_id != workspace_id or conversation.user_id != user.id:
@@ -200,7 +204,7 @@ def chat(workspace_id: str, payload: ChatRequest, db: Session = Depends(get_db),
         "lexical_candidates":retrieval_details.get("lexical_candidates",[]),
         "rrf_results":retrieval_details.get("rrf_results",[]),
         "graph_claims":graph_evidence,"final_context_sources":len(evidence)+len(graph_evidence),
-        "estimated_context_tokens":context_chars//4,"query_plan":plan.model_dump(mode="json"),"policy_reason":decision.reason_code,"latency_ms":round((time.perf_counter()-started)*1000,2)}
+        "estimated_context_tokens":context_chars//4,"query_plan":plan.model_dump(mode="json"),"policy_reason":decision.reason_code,"invalid_citation_labels":invalid_citations,"latency_ms":round((time.perf_counter()-started)*1000,2)}
     strategy=([effective_mode] if effective_mode=="graph" else
         ["dense"]+(["bm25"] if effective_mode=="hybrid" else [])+(["graph"] if claims else []))
     return ChatResponse(answer=answer,strategy=strategy,citations=citations,
