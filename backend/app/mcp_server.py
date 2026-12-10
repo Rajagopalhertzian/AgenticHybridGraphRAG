@@ -74,9 +74,9 @@ transport_security = TransportSecuritySettings(
 )
 
 READ_ONLY_ANNOTATIONS = ToolAnnotations(
-    read_only_hint=True,
-    destructive_hint=False,
-    open_world_hint=False,
+    readOnlyHint=True,
+    destructiveHint=False,
+    openWorldHint=False,
 )
 
 mcp = FastMCP(
