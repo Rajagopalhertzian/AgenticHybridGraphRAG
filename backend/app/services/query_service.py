@@ -221,6 +221,152 @@ class QueryService:
             retrieval_trace=trace,
         )
 
+    def retrieve_evidence(
+        self,
+        db: Session,
+        *,
+        workspace_id: str,
+        user: User,
+        request: ChatRequest,
+    ) -> dict:
+        """Return authorized canonical evidence without invoking the answer model."""
+        assessment = assess_user_input(request.question)
+        if not assessment.allowed:
+            raise HTTPException(400, {"code": assessment.reason_code, "message": "Invalid question."})
+        question = assessment.normalized_text
+        plan = build_query_plan(
+            question,
+            requested_mode=request.retrieval_mode,
+            requested_top_k=request.top_k,
+            requested_graph_depth=request.graph_depth,
+            suspicious_instruction=assessment.suspicious_instruction,
+        )
+        decision = authorize_plan(plan)
+        if not decision.allowed:
+            raise HTTPException(422, {"code": decision.reason_code, "message": decision.user_message})
+
+        self._require_workspace(db, workspace_id, user)
+        allowed_ids = self._authorized_indexed_document_ids(db, workspace_id, user)
+        if request.document_ids is not None:
+            if not set(request.document_ids).issubset(set(allowed_ids)):
+                raise HTTPException(400, "One or more selected documents are not indexed or permitted")
+            allowed_ids = list(dict.fromkeys(request.document_ids))
+
+        mode = plan.retrieval_strategy.value
+        details = {}
+        raw_evidence = []
+        if mode != "graph":
+            raw_evidence, details = retrieve(
+                db, workspace_id, question, plan.top_k,
+                mode="vector" if mode == "vector" else "hybrid",
+                document_ids=allowed_ids, include_trace=True,
+            )
+        evidence = self._validate_vector_evidence(db, raw_evidence, workspace_id, user, allowed_ids)
+        raw_claims = []
+        if mode in {"graph", "hybrid"} and allowed_ids:
+            try:
+                raw_claims = graph_search(
+                    workspace_id, query_entities(question),
+                    document_ids=allowed_ids, depth=plan.graph_depth,
+                )
+            except Exception:
+                raw_claims = []
+        graph_evidence, _ = self._validate_graph_evidence(
+            db, raw_claims, workspace_id, user, allowed_ids
+        )
+
+        db.add(AuditEvent(
+            workspace_id=workspace_id, user_id=user.id,
+            action="mcp.evidence_retrieved", resource_type="query",
+            resource_id=str(uuid.uuid4()),
+            metadata_json=json.dumps({
+                "retrieval_mode": mode,
+                "source_count": len(evidence) + len(graph_evidence),
+            }),
+        ))
+        db.commit()
+        return {
+            "retrieval_mode": mode,
+            "evidence": evidence[:12],
+            "graph_evidence": graph_evidence[:12],
+            "trace": {
+                "top_k": plan.top_k,
+                "graph_depth": plan.graph_depth,
+                "vector_candidate_count": len(details.get("vector_candidates", [])),
+                "lexical_candidate_count": len(details.get("lexical_candidates", [])),
+                "authorized_document_count": len(allowed_ids),
+            },
+        }
+
+    def get_document_metadata(self, db: Session, *, user: User, document_id: str) -> dict:
+        document = db.get(Document, document_id)
+        if not document:
+            raise HTTPException(404, "Document not found")
+        require_document_access(db, document, user, "read")
+        db.add(AuditEvent(
+            workspace_id=document.workspace_id, user_id=user.id,
+            action="mcp.document_metadata_read", resource_type="document",
+            resource_id=document.id, metadata_json="{}",
+        ))
+        db.commit()
+        return {
+            "document_id": document.id,
+            "filename": document.filename,
+            "status": document.status,
+            "access_mode": document.access_mode,
+            "page_count": document.page_count,
+            "chunk_count": document.chunk_count,
+            "token_count": document.token_count,
+            "entity_count": document.entity_count,
+            "relation_count": document.relation_count,
+            "file_size": document.file_size,
+            "created_at": document.created_at.isoformat() if document.created_at else None,
+        }
+
+    def get_document_excerpt(
+        self, db: Session, *, user: User, document_id: str,
+        page_number: int | None = None, max_chars: int = 3000,
+    ) -> dict:
+        if max_chars < 1 or max_chars > 5000:
+            raise HTTPException(400, "max_chars must be between 1 and 5000")
+        if page_number is not None and page_number < 1:
+            raise HTTPException(400, "page_number must be positive")
+        document = db.get(Document, document_id)
+        if not document:
+            raise HTTPException(404, "Document not found")
+        require_document_access(db, document, user, "read")
+        statement = select(Chunk).where(Chunk.document_id == document.id)
+        if page_number is not None:
+            statement = statement.where(Chunk.page_number == page_number)
+        chunks = db.scalars(statement.order_by(Chunk.page_number, Chunk.id)).all()
+        if not chunks:
+            raise HTTPException(404, "No indexed excerpt found for this document/page")
+        excerpts = []
+        remaining = max_chars
+        for chunk in chunks:
+            if remaining <= 0:
+                break
+            excerpt = chunk.text[:remaining]
+            excerpts.append({
+                "chunk_id": chunk.id,
+                "page_number": chunk.page_number,
+                "text": excerpt,
+            })
+            remaining -= len(excerpt)
+        db.add(AuditEvent(
+            workspace_id=document.workspace_id, user_id=user.id,
+            action="mcp.document_excerpt_read", resource_type="document",
+            resource_id=document.id,
+            metadata_json=json.dumps({"page_number": page_number, "max_chars": max_chars}),
+        ))
+        db.commit()
+        return {
+            "document_id": document.id,
+            "filename": document.filename,
+            "excerpts": excerpts,
+            "truncated": sum(len(item["text"]) for item in excerpts) >= max_chars,
+        }
+
     @staticmethod
     def _require_workspace(db: Session, workspace_id: str, user: User) -> Workspace:
         membership = db.scalar(
