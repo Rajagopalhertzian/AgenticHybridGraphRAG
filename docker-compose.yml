@@ -1,0 +1,70 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: graphintel
+      POSTGRES_PASSWORD: graphintel
+      POSTGRES_DB: graphintel
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U graphintel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    ports: ["6380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  qdrant:
+    image: qdrant/qdrant:v1.13.2
+    ports: ["6335:6333", "6336:6335"]
+    volumes: [qdrantdata:/qdrant/storage]
+  neo4j:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/graphintel-dev-password
+    ports: ["7474:7474", "7687:7687"]
+    volumes: [neo4jdata:/data]
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    ports: ["8001:8000"]
+    volumes: ["./uploads:/app/uploads"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      neo4j:
+        condition: service_started
+      redis:
+        condition: service_healthy
+  worker:
+    build: ./backend
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    command: ["rq", "worker", "-u", "redis://redis:6379/0", "--with-scheduler", "ingestion", "evaluation"]
+    volumes: ["./uploads:/app/uploads"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+  frontend:
+    build: ./frontend
+    ports: ["5173:5173"]
+    environment:
+      VITE_API_URL: http://localhost:8001/api/v1
+    depends_on: [backend]
+volumes:
+  pgdata:
+  qdrantdata:
+  neo4jdata:
