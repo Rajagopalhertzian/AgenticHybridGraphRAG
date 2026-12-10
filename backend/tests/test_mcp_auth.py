@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import Base
-from app.models.entities import User
-from app.core.security import create_access_token
+from app.models.entities import User, Workspace, WorkspaceMember
+from app.core.security import create_access_token, create_mcp_access_token
 import app.mcp_server as mcp_server
 
 
@@ -33,13 +33,17 @@ def test_authenticated_session_resolves_user_from_signed_application_jwt(monkeyp
     Base.metadata.create_all(engine)
     with Session(engine) as setup:
         setup.add(User(id="mcp-user", email="mcp@example.com", password_hash="x"))
+        setup.add(Workspace(id="mcp-workspace", owner_id="mcp-user", name="MCP test"))
+        setup.flush()
+        setup.add(WorkspaceMember(workspace_id="mcp-workspace", user_id="mcp-user", role="owner"))
         setup.commit()
 
     monkeypatch.setattr(mcp_server, "SessionLocal", lambda: Session(engine))
-    token = create_access_token("mcp-user")
+    token = create_mcp_access_token("mcp-user", "mcp-workspace")
     ctx = _context({"authorization": f"Bearer {token}"})
     with mcp_server._authenticated_session(ctx) as (db, user):
         assert user.id == "mcp-user"
+        assert db.get(Workspace, "mcp-workspace") is not None
     engine.dispose()
 
 
@@ -52,4 +56,13 @@ def test_authenticated_session_rejects_missing_or_invalid_token():
     invalid = _context({"authorization": "Bearer not-a-jwt"})
     with pytest.raises(ValueError, match="Invalid or expired"):
         with mcp_server._authenticated_session(invalid):
+            pass
+
+
+
+def test_authenticated_session_rejects_general_rest_token():
+    rest_token = create_access_token("mcp-user")
+    ctx = _context({"authorization": f"Bearer {rest_token}"})
+    with pytest.raises(ValueError, match="workspace-scoped MCP token"):
+        with mcp_server._authenticated_session(ctx):
             pass
