@@ -139,7 +139,7 @@ def chat(workspace_id: str, payload: ChatRequest, db: Session = Depends(get_db),
         raise HTTPException(400, {"code": assessment.reason_code, "message": "The question is empty, too long, or contains unsupported control characters."})
     question = assessment.normalized_text
     plan = build_query_plan(question, requested_mode=payload.retrieval_mode,
-        requested_top_k=payload.top_k, requested_graph_depth=plan.graph_depth,
+        requested_top_k=payload.top_k, requested_graph_depth=payload.graph_depth,
         suspicious_instruction=assessment.suspicious_instruction)
     decision = authorize_plan(plan)
     if not decision.allowed:
