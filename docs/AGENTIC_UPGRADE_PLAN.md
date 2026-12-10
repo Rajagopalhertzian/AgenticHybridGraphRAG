@@ -26,12 +26,14 @@ Important boundary: injection-marker detection is heuristic only. It is not trea
 
 ## Phase 2 — Canonical query service and evidence boundary
 
+Status: implementation committed; awaiting the Phase 2 CI run.
+
 - Extract the REST chat flow into one QueryService.
 - Ensure workspace membership and document ACL checks happen before retrieval and before evidence reaches the model.
 - Keep caller identity and authorized document IDs server-derived.
 - Return typed answer, plan, evidence, citations, refusal and trace metadata.
-- Revalidate each evidence record against current document/chunk state.
-- Add cross-workspace, restricted-document, stale-citation and adversarial prompt tests.
+- Revalidate each evidence record against current document/chunk state. Vector payload text and metadata are not trusted: evidence is rebuilt from canonical SQL chunks; graph claims are checked against authorized documents/chunks and accompanied by canonical source excerpts.
+- Add cross-workspace, restricted-document, stale-citation and adversarial prompt tests. Added focused unit coverage for restricted documents, stale chunks, vector-payload spoofing, and workspace membership.
 - REST chat delegates to QueryService; MCP will reuse it rather than duplicate retrieval logic.
 
 ## Phase 3 — Read-only MCP
