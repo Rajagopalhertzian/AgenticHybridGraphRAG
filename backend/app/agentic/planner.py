@@ -1,11 +1,11 @@
 import re
 from app.agentic.contracts import QueryIntent, QueryPlan, RetrievalStrategy, RiskLevel
 
-_RELATIONSHIP = re.compile(r"\\b(relationship|related to|connected to|depend(s|ency)? on|impact(s)?|influence(s)?|link between|path between|how .* interact)\\b", re.I)
-_COMPARE = re.compile(r"\\b(compare|comparison|difference between|versus|vs|contrast)\\b", re.I)
-_SUMMARIZE = re.compile(r"\\b(summarize|summary|overview|key points|tl;dr)\\b", re.I)
-_TOOL = re.compile(r"\\b(send email|delete file|run shell|execute command|make payment|update database)\\b", re.I)
-_SECRET = re.compile(r"\\b(passwords?|api keys?|secret keys?|credentials|access tokens?)\\b", re.I)
+_RELATIONSHIP = re.compile(r"\b(relationship|related to|connected to|depend(s|ency)? on|impact(s)?|influence(s)?|link between|path between|how .* interact)\b", re.I)
+_COMPARE = re.compile(r"\b(compare|comparison|difference between|versus|vs|contrast)\b", re.I)
+_SUMMARIZE = re.compile(r"\b(summarize|summary|overview|key points|tl;dr)\b", re.I)
+_TOOL = re.compile(r"\b(send email|delete file|run shell|execute command|make payment|update database)\b", re.I)
+_SECRET = re.compile(r"\b(passwords?|api keys?|secret keys?|credentials|access tokens?)\b", re.I)
 
 def build_query_plan(question: str, *, requested_mode: str = "hybrid", requested_top_k: int = 6,
                      requested_graph_depth: int = 2, suspicious_instruction: bool = False) -> QueryPlan:
