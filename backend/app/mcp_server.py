@@ -109,6 +109,8 @@ def ask_knowledge_base(
     """
     if not 1 <= top_k <= 12 or not 1 <= graph_depth <= 2:
         raise ValueError("top_k must be 1..12 and graph_depth must be 1..2.")
+    if document_ids is not None and len(document_ids) > 100:
+        raise ValueError("document_ids cannot contain more than 100 entries.")
     request = ChatRequest(
         question=question,
         top_k=top_k,
@@ -124,7 +126,18 @@ def ask_knowledge_base(
             request=request,
             persist_conversation=False,
         )
-        return result.model_dump(mode="json")
+        response = result.model_dump(mode="json")
+        response["citations"] = response["citations"][:32]
+        response["graph_evidence"] = response["graph_evidence"][:20]
+        trace = response.get("retrieval_trace", {})
+        response["retrieval_trace"] = {
+            key: trace.get(key)
+            for key in (
+                "mode", "final_context_sources", "estimated_context_tokens",
+                "query_plan", "policy_reason", "latency_ms",
+            )
+        }
+        return response
 
 
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
@@ -139,6 +152,8 @@ def retrieve_evidence(
     """Retrieve bounded, authorized source excerpts without calling the answer model."""
     if not 1 <= top_k <= 12 or not 1 <= graph_depth <= 2:
         raise ValueError("top_k must be 1..12 and graph_depth must be 1..2.")
+    if document_ids is not None and len(document_ids) > 100:
+        raise ValueError("document_ids cannot contain more than 100 entries.")
     request = ChatRequest(
         question=question,
         top_k=top_k,
