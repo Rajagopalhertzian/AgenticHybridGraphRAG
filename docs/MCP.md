@@ -11,15 +11,15 @@ The server uses the official MCP Python SDK pinned to `mcp==1.28.1` (stable v1 l
 
 ## Authentication
 
-MCP reuses the application's signed bearer JWT. Obtain a token by calling `POST /api/v1/auth/login`, then send it on every HTTP MCP request:
+MCP reuses the application's signed bearer JWT. First authenticate with `POST /api/v1/auth/login`. Use that REST bearer token to exchange for a workspace-scoped MCP token by calling `POST /api/v1/workspaces/{workspace_id}/mcp-token`. The exchange endpoint verifies workspace membership. Send the returned MCP token on every HTTP MCP request:
 
 ```http
 Authorization: Bearer <access_token>
 ```
 
-The MCP server resolves the user from the signed token and the application database. Tool arguments do not accept user IDs, tenant IDs, or tokens. A `workspace_id` argument is only a selector: QueryService checks that the authenticated user is a workspace member and filters all documents through the existing document ACLs.
+The MCP server resolves both user and workspace from the signed, workspace-scoped MCP token and rechecks membership on every tool call. Tool arguments do not accept user IDs, workspace/tenant IDs, or tokens. Document access is filtered through the existing ACLs.
 
-For stdio, set the token in the MCP host process environment (never in the tool arguments):
+For stdio, set the workspace-scoped MCP token in the MCP host process environment (never in tool arguments):
 
 **Windows CMD**
 ```bat
@@ -62,15 +62,16 @@ All tools are read-only with respect to user content. They do not upload, delete
 2. Register or log in through the REST API and copy the returned `access_token`.
 3. Connect an MCP client to `http://localhost:8001/mcp` using the bearer token.
 4. Call `get_document_metadata` with a document ID visible to that user.
-5. Call `retrieve_evidence` with a workspace ID the user belongs to.
+5. Call `retrieve_evidence` with a question; the workspace is taken from the MCP token.
 6. Confirm a restricted document without an explicit grant returns not found, and a workspace the user does not belong to is rejected.
 
 For stdio, set `MCP_ACCESS_TOKEN` and launch `python -m app.mcp_server` from `backend`.
 
 ## Security boundary
 
-- Authentication comes from the HTTP Authorization header or the stdio process environment, never tool arguments.
-- Workspace membership and document permissions are checked server-side for every call.
+- Authentication comes from a workspace-scoped JWT in the HTTP Authorization header or stdio process environment, never tool arguments.
+- Workspace identity is embedded in the signed MCP token; the server rechecks membership and document permissions for every call.
+- General REST login tokens are rejected by MCP; workspace-scoped MCP tokens are rejected by REST.
 - Retrieved text is rebuilt from canonical SQL chunk records, not trusted from vector-store payloads.
 - Tool output is bounded; no arbitrary SQL, shell, filesystem, URL-fetch, write or administrative tools are registered.
 - The MCP endpoint is not a replacement for TLS, secret management, reverse-proxy controls or deployment-specific network policy.
