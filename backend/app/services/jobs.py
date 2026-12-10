@@ -1,0 +1,30 @@
+"""Durable Redis/RQ dispatch for ingestion and evaluation tasks."""
+import uuid
+from functools import lru_cache
+from redis import Redis
+from rq import Queue, Retry
+from app.core.config import settings
+
+@lru_cache
+def redis_connection():
+    return Redis.from_url(settings.redis_url, socket_connect_timeout=3, socket_timeout=5)
+
+def job_queue(name: str = "hybridgraphrag"):
+    return Queue(name, connection=redis_connection(), default_timeout=settings.job_timeout_seconds)
+
+def enqueue_ingestion(document_id: str, *, retry: bool = False):
+    queue = job_queue("ingestion")
+    return queue.enqueue(
+        "app.worker.process_document_job", document_id,
+        job_id=f"ingest-{document_id}-{uuid.uuid4().hex}",
+        job_timeout=settings.job_timeout_seconds,
+        result_ttl=86400, failure_ttl=604800,
+        retry=Retry(max=3, interval=[10,30,90]),
+    )
+
+def enqueue_evaluation(run_id: str):
+    return job_queue("evaluation").enqueue(
+        "app.worker.process_evaluation_job", run_id,
+        job_id=f"evaluation-{run_id}", job_timeout=settings.evaluation_timeout_seconds,
+        result_ttl=86400, failure_ttl=604800,
+    )
