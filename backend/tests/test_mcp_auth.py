@@ -1,0 +1,57 @@
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+from jose import jwt
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.database import Base
+from app.models.entities import User
+from app.core.security import create_access_token
+import app.mcp_server as mcp_server
+
+
+def _context(headers=None):
+    request = SimpleNamespace(headers=headers or {})
+    return SimpleNamespace(request_context=SimpleNamespace(request=request))
+
+
+def test_http_bearer_token_is_read_from_request_header(monkeypatch):
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", "stdio-token")
+    ctx = _context({"authorization": "Bearer http-token"})
+    assert mcp_server._bearer_token(ctx) == "http-token"
+
+
+def test_stdio_token_comes_only_from_server_environment(monkeypatch):
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", "stdio-token")
+    ctx = SimpleNamespace(request_context=SimpleNamespace(request=None))
+    assert mcp_server._bearer_token(ctx) == "stdio-token"
+
+
+def test_authenticated_session_resolves_user_from_signed_application_jwt(monkeypatch):
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with Session(engine) as setup:
+        setup.add(User(id="mcp-user", email="mcp@example.com", password_hash="x"))
+        setup.commit()
+
+    monkeypatch.setattr(mcp_server, "SessionLocal", lambda: Session(engine))
+    token = create_access_token("mcp-user")
+    ctx = _context({"authorization": f"Bearer {token}"})
+    with mcp_server._authenticated_session(ctx) as (db, user):
+        assert user.id == "mcp-user"
+    engine.dispose()
+
+
+def test_authenticated_session_rejects_missing_or_invalid_token():
+    ctx = _context()
+    with pytest.raises(ValueError, match="Authentication required"):
+        with mcp_server._authenticated_session(ctx):
+            pass
+
+    invalid = _context({"authorization": "Bearer not-a-jwt"})
+    with pytest.raises(ValueError, match="Invalid or expired"):
+        with mcp_server._authenticated_session(invalid):
+            pass
