@@ -12,6 +12,7 @@ from typing import Iterator, Literal
 from jose import JWTError, jwt
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -72,6 +73,12 @@ transport_security = TransportSecuritySettings(
     allowed_origins=_allowed_origins,
 )
 
+READ_ONLY_ANNOTATIONS = ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    open_world_hint=False,
+)
+
 mcp = FastMCP(
     "AgenticHybridGraphRAG",
     instructions=(
@@ -87,7 +94,7 @@ mcp = FastMCP(
 )
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def ask_knowledge_base(
     question: str,
     top_k: int = 6,
