@@ -298,9 +298,12 @@ class QueryService:
             },
         }
 
-    def get_document_metadata(self, db: Session, *, user: User, document_id: str) -> dict:
+    def get_document_metadata(
+        self, db: Session, *, user: User, workspace_id: str, document_id: str
+    ) -> dict:
+        self._require_workspace(db, workspace_id, user)
         document = db.get(Document, document_id)
-        if not document:
+        if not document or document.workspace_id != workspace_id:
             raise HTTPException(404, "Document not found")
         require_document_access(db, document, user, "read")
         db.add(AuditEvent(
@@ -324,15 +327,16 @@ class QueryService:
         }
 
     def get_document_excerpt(
-        self, db: Session, *, user: User, document_id: str,
+        self, db: Session, *, user: User, workspace_id: str, document_id: str,
         page_number: int | None = None, max_chars: int = 3000,
     ) -> dict:
         if max_chars < 1 or max_chars > 5000:
             raise HTTPException(400, "max_chars must be between 1 and 5000")
         if page_number is not None and page_number < 1:
             raise HTTPException(400, "page_number must be positive")
+        self._require_workspace(db, workspace_id, user)
         document = db.get(Document, document_id)
-        if not document:
+        if not document or document.workspace_id != workspace_id:
             raise HTTPException(404, "Document not found")
         require_document_access(db, document, user, "read")
         if document.status != "indexed":
