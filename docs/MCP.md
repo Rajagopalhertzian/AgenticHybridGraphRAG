@@ -40,7 +40,7 @@ Tokens expire according to `ACCESS_TOKEN_EXPIRE_MINUTES`; obtain a new token by 
 Set `MCP_ALLOWED_HOSTS` to a comma-separated list of exact Host header values and optional `:*` port patterns. Local defaults are:
 
 ```env
-MCP_ALLOWED_HOSTS=localhost:*,127.0.0.1:*,api.example.com
+MCP_ALLOWED_HOSTS=localhost,localhost:*,127.0.0.1,127.0.0.1:*,api.example.com
 ```
 
 For a deployed API, replace `api.example.com` with the actual public hostname. Browser-based MCP clients must also have their origin included in `CORS_ORIGINS`; the MCP transport uses that same origin allowlist. Requests without an Origin header are accepted, as is typical for native MCP clients.
