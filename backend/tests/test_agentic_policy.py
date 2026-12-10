@@ -27,5 +27,5 @@ def test_retrieval_limits_are_server_bounded():
     assert plan.top_k == 12 and plan.graph_depth == 2
 
 def test_control_characters_and_oversize_inputs_are_rejected():
-    assert not assess_user_input("hello\\x00world").allowed
+    assert not assess_user_input("hello\x00world").allowed
     assert not assess_user_input("x" * 8001).allowed
