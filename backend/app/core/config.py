@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     code_version: str = "local"
     ragas_enabled: bool = True
     api_rate_limit_per_minute: int = 120
-    mcp_allowed_hosts: str = "localhost:*,127.0.0.1:*,testserver:*"
+    mcp_allowed_hosts: str = "localhost,localhost:*,127.0.0.1,127.0.0.1:*,testserver,testserver:*"
     cors_origins: str = "http://localhost:5173"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
