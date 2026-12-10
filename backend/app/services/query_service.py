@@ -287,7 +287,7 @@ class QueryService:
         db.commit()
         return {
             "retrieval_mode": mode,
-            "evidence": evidence[:12],
+            "evidence": [{**item, "text": item["text"][:2000]} for item in evidence[:12]],
             "graph_evidence": graph_evidence[:12],
             "trace": {
                 "top_k": plan.top_k,
@@ -364,7 +364,7 @@ class QueryService:
             "document_id": document.id,
             "filename": document.filename,
             "excerpts": excerpts,
-            "truncated": sum(len(item["text"]) for item in excerpts) >= max_chars,
+            "truncated": sum(len(chunk.text) for chunk in chunks) > max_chars,
         }
 
     @staticmethod
