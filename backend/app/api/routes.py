@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.core.security import get_current_user, require_document_access, hash_password, verify_password, create_access_token
+from app.core.security import get_current_user, require_document_access, hash_password, verify_password, create_access_token, create_mcp_access_token
 from app.models.entities import User, Workspace, WorkspaceMember, Document, Chunk, Conversation, Message, AuditEvent
 from app.schemas import RegisterRequest, LoginRequest, TokenResponse, WorkspaceCreate, WorkspaceResponse, ChatRequest, ChatResponse, Citation
 from app.core.config import settings
@@ -57,6 +57,16 @@ def create_workspace(payload: WorkspaceCreate, db: Session = Depends(get_db), us
 def list_workspaces(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     rows = db.execute(select(Workspace).join(WorkspaceMember).where(WorkspaceMember.user_id == user.id)).scalars().all()
     return [{"id": w.id, "name": w.name} for w in rows]
+
+@router.post("/workspaces/{workspace_id}/mcp-token", response_model=TokenResponse)
+def issue_mcp_token(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_workspace(db, workspace_id, user)
+    return TokenResponse(access_token=create_mcp_access_token(user.id, workspace_id))
+
 
 @router.post("/workspaces/{workspace_id}/documents")
 async def upload_document(workspace_id: str, file: UploadFile = File(...),
