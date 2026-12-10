@@ -11,7 +11,10 @@ def generate_answer(question: str, evidence: list[dict], graph_claims: list[dict
     for i, item in enumerate(evidence, 1):
         context.append(f"[S{i}] {item['filename']} page {item['page_number']}\n{item['text']}")
     for i, claim in enumerate(graph_claims or [], 1):
-        context.append(f"[G{i}] {claim.get('subject')} --{claim.get('predicate')}--> {claim.get('object')}")
+        context.append(
+            f"[G{i}] {claim.get('subject')} --{claim.get('predicate')}--> {claim.get('object')}\n"
+            f"Source excerpt: {claim.get('source_excerpt', '')}"
+        )
     response = client.chat.completions.create(
         model=settings.groq_model, temperature=0.1,
         messages=[
