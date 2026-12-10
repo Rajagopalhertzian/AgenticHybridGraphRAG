@@ -36,7 +36,7 @@ def _bearer_token(ctx: Context) -> str:
 def _authenticated_session(ctx: Context) -> Iterator[tuple[Session, User, str]]:
     token = _bearer_token(ctx)
     if not token:
-        raise ValueError("Authentication required. Send the application bearer token.")
+        raise ValueError("Authentication required. Send a workspace-scoped MCP bearer token.")
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         user_id = payload.get("sub")
