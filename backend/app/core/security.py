@@ -22,10 +22,21 @@ def create_access_token(subject: str) -> str:
     expires = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
     return jwt.encode({"sub": subject, "exp": expires}, settings.secret_key, algorithm="HS256")
 
+def create_mcp_access_token(subject: str, workspace_id: str) -> str:
+    expires = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
+    return jwt.encode(
+        {"sub": subject, "workspace_id": workspace_id, "token_use": "mcp", "exp": expires},
+        settings.secret_key,
+        algorithm="HS256",
+    )
+
+
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         user_id = payload.get("sub")
+        if payload.get("token_use") == "mcp":
+            raise ValueError("MCP-scoped tokens are not valid for REST authentication")
         if not user_id:
             raise ValueError("Missing subject")
     except (JWTError, ValueError):
