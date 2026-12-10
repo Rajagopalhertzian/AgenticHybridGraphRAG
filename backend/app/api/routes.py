@@ -9,14 +9,9 @@ from app.models.entities import User, Workspace, WorkspaceMember, Document, Chun
 from app.schemas import RegisterRequest, LoginRequest, TokenResponse, WorkspaceCreate, WorkspaceResponse, ChatRequest, ChatResponse, Citation
 from app.core.config import settings
 from app.services.jobs import enqueue_ingestion
-from app.services.retrieval import retrieve, query_entities
-from app.services.graph_store import graph_search, delete_document_claims
-from app.services.generation import generate_answer
+from app.services.query_service import query_service
+from app.services.graph_store import delete_document_claims
 from app.services.vector_store import delete_document as delete_vectors
-from app.agentic.input_policy import assess_user_input
-from app.agentic.planner import build_query_plan
-from app.agentic.policy import authorize_plan
-from app.agentic.evidence import validate_citation_labels
 
 router = APIRouter()
 
@@ -132,84 +127,19 @@ def remove_document(document_id: str, db: Session = Depends(get_db), user: User 
     return {"deleted": True}
 
 @router.post("/workspaces/{workspace_id}/chat", response_model=ChatResponse)
-def chat(workspace_id: str, payload: ChatRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    started = time.perf_counter()
-    assessment = assess_user_input(payload.question)
-    if not assessment.allowed:
-        raise HTTPException(400, {"code": assessment.reason_code, "message": "The question is empty, too long, or contains unsupported control characters."})
-    question = assessment.normalized_text
-    plan = build_query_plan(question, requested_mode=payload.retrieval_mode,
-        requested_top_k=payload.top_k, requested_graph_depth=payload.graph_depth,
-        suspicious_instruction=assessment.suspicious_instruction)
-    decision = authorize_plan(plan)
-    if not decision.allowed:
-        raise HTTPException(422, {"status": decision.status, "code": decision.reason_code, "message": decision.user_message})
-    effective_mode = plan.retrieval_strategy.value
-    require_workspace(db, workspace_id, user)
-    indexed_docs = db.scalars(select(Document).where(Document.workspace_id == workspace_id, Document.status == "indexed")).all()
-    allowed_ids=[]
-    for document in indexed_docs:
-        try: require_document_access(db,document,user,"read"); allowed_ids.append(document.id)
-        except HTTPException: continue
-    if payload.document_ids:
-        if not set(payload.document_ids).issubset(set(allowed_ids)):
-            raise HTTPException(400, "One or more selected documents are not indexed or permitted in this workspace")
-        allowed_ids=payload.document_ids
-    retrieval_details={}
-    if effective_mode=="graph": evidence=[]
-    else: evidence,retrieval_details=retrieve(db,workspace_id,question,plan.top_k,
-        mode="vector" if effective_mode=="vector" else "hybrid",document_ids=allowed_ids,include_trace=True)
-    claims = []
-    if effective_mode in {"graph", "hybrid"}:
-        try:
-            claims = graph_search(workspace_id, query_entities(question), document_ids=allowed_ids, depth=payload.graph_depth)
-        except Exception:
-            claims = []
-    if effective_mode == "graph":
-        evidence = []
-    answer = generate_answer(question, evidence, claims)
-    citations = [Citation(citation_type="vector",citation_label=f"S{i}",document_id=e["document_id"],
-        filename=e["filename"],page_number=e["page_number"],chunk_id=e["chunk_id"],quote=e["text"][:500])
-        for i,e in enumerate(evidence,1)]
-    graph_evidence = []
-    for claim in claims:
-        doc=db.get(Document,claim.get("document_id"))
-        chunk=db.get(Chunk,claim.get("chunk_id"))
-        if doc and chunk and chunk.document_id==doc.id and doc.status=="indexed" and doc.workspace_id==workspace_id:
-            graph_evidence.append({"subject":claim.get("subject"),"predicate":claim.get("predicate"),
-                "object":claim.get("object"),"document_id":doc.id,"filename":doc.filename,
-                "page_number":chunk.page_number,"chunk_id":chunk.id,"path_entities":claim.get("path_entities",[]),
-                "hop_count":claim.get("hop_count",1)})
-            citations.append(Citation(citation_type="graph",citation_label=f"G{len(graph_evidence)}",
-                document_id=doc.id,filename=doc.filename,page_number=chunk.page_number,chunk_id=chunk.id,
-                quote=f'{claim.get("subject")} —{claim.get("predicate")}→ {claim.get("object")}'))
-    valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
-    valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
-    answer, invalid_citations = validate_citation_labels(answer, valid_labels)
-    if payload.conversation_id:
-        conversation = db.get(Conversation, payload.conversation_id)
-        if not conversation or conversation.workspace_id != workspace_id or conversation.user_id != user.id:
-            raise HTTPException(404, "Conversation not found")
-    else:
-        conversation = Conversation(workspace_id=workspace_id, user_id=user.id, title=question[:100])
-        db.add(conversation); db.flush()
-    db.add(Message(conversation_id=conversation.id, role="user", content=question))
-    assistant_message=Message(conversation_id=conversation.id, role="assistant", content=answer)
-    db.add(assistant_message); db.flush()
-    audit(db,user,workspace_id,"chat.answered","conversation",conversation.id,{"retrieval_mode":payload.retrieval_mode,"source_count":len(evidence)+len(graph_evidence)})
-    db.commit(); db.refresh(assistant_message)
-    context_chars=sum(len(x.get("text","")) for x in evidence)+sum(len(str(x)) for x in graph_evidence)
-    trace={"mode":effective_mode,"workspace_id":workspace_id,"document_filter":allowed_ids,"graph_depth":plan.graph_depth,
-        "vector_candidates":retrieval_details.get("vector_candidates",[]),
-        "lexical_candidates":retrieval_details.get("lexical_candidates",[]),
-        "rrf_results":retrieval_details.get("rrf_results",[]),
-        "graph_claims":graph_evidence,"final_context_sources":len(evidence)+len(graph_evidence),
-        "estimated_context_tokens":context_chars//4,"query_plan":plan.model_dump(mode="json"),"policy_reason":decision.reason_code,"invalid_citation_labels":invalid_citations,"latency_ms":round((time.perf_counter()-started)*1000,2)}
-    strategy=([effective_mode] if effective_mode=="graph" else
-        ["dense"]+(["bm25"] if effective_mode=="hybrid" else [])+(["graph"] if claims else []))
-    return ChatResponse(answer=answer,strategy=strategy,citations=citations,
-        evidence_quality="supported" if (evidence or claims) else "insufficient_evidence",
-        conversation_id=conversation.id,message_id=assistant_message.id,graph_evidence=graph_evidence,retrieval_trace=trace)
+def chat(
+    workspace_id: str,
+    payload: ChatRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return query_service.execute(
+        db,
+        workspace_id=workspace_id,
+        user=user,
+        request=payload,
+        persist_conversation=True,
+    )
 
 @router.get("/conversations")
 def conversations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
