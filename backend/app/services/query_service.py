@@ -339,6 +339,7 @@ class QueryService:
                 "chunk_id": chunk.id,
                 "path_entities": candidate.get("path_entities", []),
                 "hop_count": candidate.get("hop_count", 1),
+                "source_excerpt": chunk.text[:2000],
             }
             validated.append(item)
             claims.append(item)
