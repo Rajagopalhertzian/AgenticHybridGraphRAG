@@ -67,3 +67,18 @@ def test_authenticated_session_rejects_general_rest_token():
     with pytest.raises(ValueError, match="workspace-scoped MCP token"):
         with mcp_server._authenticated_session(ctx):
             pass
+
+
+def test_only_four_read_only_tools_are_registered_without_identity_arguments():
+    tools = mcp_server.mcp._tool_manager.list_tools()
+    assert {tool.name for tool in tools} == {
+        "ask_knowledge_base",
+        "retrieve_evidence",
+        "get_document_metadata",
+        "get_document_excerpt",
+    }
+    for tool in tools:
+        properties = tool.parameters.get("properties", {})
+        assert not {"user_id", "workspace_id", "tenant_id", "access_token"} & set(properties)
+        assert tool.annotations is not None
+        assert tool.annotations.read_only_hint is True
