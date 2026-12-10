@@ -335,7 +335,12 @@ class QueryService:
         if not document:
             raise HTTPException(404, "Document not found")
         require_document_access(db, document, user, "read")
-        statement = select(Chunk).where(Chunk.document_id == document.id)
+        if document.status != "indexed":
+            raise HTTPException(409, "Document is not indexed")
+        statement = select(Chunk).where(
+            Chunk.document_id == document.id,
+            Chunk.workspace_id == document.workspace_id,
+        )
         if page_number is not None:
             statement = statement.where(Chunk.page_number == page_number)
         chunks = db.scalars(statement.order_by(Chunk.page_number, Chunk.id)).all()
