@@ -14,22 +14,42 @@ The server uses the official MCP Python SDK pinned to `mcp==1.28.1` (stable v1 l
 MCP reuses the application's signed bearer JWT. First authenticate with `POST /api/v1/auth/login`. Use that REST bearer token to exchange for a workspace-scoped MCP token by calling `POST /api/v1/workspaces/{workspace_id}/mcp-token`. The exchange endpoint verifies workspace membership. Send the returned MCP token on every HTTP MCP request:
 
 ```http
-Authorization: Bearer <access_token>
+Authorization: Bearer <workspace_scoped_mcp_token>
 ```
+
+Example token exchange (replace both values):
+
+```bat
+curl -X POST "http://localhost:8001/api/v1/workspaces/YOUR_WORKSPACE_ID/mcp-token" -H "Authorization: Bearer YOUR_REST_ACCESS_TOKEN"
+```
+
+The response contains the workspace-scoped `access_token` used for MCP.
 
 The MCP server resolves both user and workspace from the signed, workspace-scoped MCP token and rechecks membership on every tool call. Tool arguments do not accept user IDs, workspace/tenant IDs, or tokens. Document access is filtered through the existing ACLs.
 
 For stdio, set the workspace-scoped MCP token in the MCP host process environment (never in tool arguments):
 
+Run the stdio process from the repository root so it loads the root `.env`. Because the MCP process runs on the host while Compose services run in containers, override their service DNS names with the published localhost ports.
+
 **Windows CMD**
 ```bat
-set MCP_ACCESS_TOKEN=<access_token>
+set PYTHONPATH=backend
+set DATABASE_URL=postgresql+psycopg://graphintel:graphintel@localhost:5432/graphintel
+set QDRANT_URL=http://localhost:6335
+set NEO4J_URI=bolt://localhost:7687
+set REDIS_URL=redis://localhost:6380/0
+set MCP_ACCESS_TOKEN=YOUR_WORKSPACE_SCOPED_MCP_TOKEN
 python -m app.mcp_server
 ```
 
 **PowerShell**
 ```powershell
-$env:MCP_ACCESS_TOKEN = "<access_token>"
+$env:PYTHONPATH = "backend"
+$env:DATABASE_URL = "postgresql+psycopg://graphintel:graphintel@localhost:5432/graphintel"
+$env:QDRANT_URL = "http://localhost:6335"
+$env:NEO4J_URI = "bolt://localhost:7687"
+$env:REDIS_URL = "redis://localhost:6380/0"
+$env:MCP_ACCESS_TOKEN = "YOUR_WORKSPACE_SCOPED_MCP_TOKEN"
 python -m app.mcp_server
 ```
 
@@ -65,7 +85,7 @@ All tools are read-only with respect to user content. They do not upload, delete
 5. Call `get_document_metadata` with a document ID in the token's workspace, then call `retrieve_evidence` with a question.
 6. Confirm a restricted document without an explicit grant returns not found, and that the REST token or a token scoped to a different workspace cannot access MCP tools.
 
-For stdio, set `MCP_ACCESS_TOKEN` and launch `python -m app.mcp_server` from `backend`.
+For stdio, use the host environment overrides above and launch `python -m app.mcp_server` from the repository root.
 
 ## Security boundary
 
