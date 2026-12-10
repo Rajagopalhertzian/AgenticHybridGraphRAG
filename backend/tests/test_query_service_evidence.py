@@ -128,12 +128,12 @@ def test_document_metadata_requires_read_access_and_returns_allowlisted_fields(q
 
     db, member, public_doc, restricted_doc, *_ = query_db
     service = QueryService()
-    metadata = service.get_document_metadata(db, user=member, document_id=public_doc.id)
+    metadata = service.get_document_metadata(db, user=member, workspace_id="ws", document_id=public_doc.id)
     assert metadata["document_id"] == public_doc.id
     assert metadata["filename"] == "public.pdf"
     assert "file_path" not in metadata
     with pytest.raises(HTTPException) as exc:
-        service.get_document_metadata(db, user=member, document_id=restricted_doc.id)
+        service.get_document_metadata(db, user=member, workspace_id="ws", document_id=restricted_doc.id)
     assert exc.value.status_code == 404
 
 
@@ -143,13 +143,13 @@ def test_document_excerpt_is_acl_checked_and_character_bounded(query_db):
     db, member, public_doc, restricted_doc, public_chunk, _ = query_db
     service = QueryService()
     result = service.get_document_excerpt(
-        db, user=member, document_id=public_doc.id, page_number=3, max_chars=12
+        db, user=member, workspace_id="ws", document_id=public_doc.id, page_number=3, max_chars=12
     )
     assert result["excerpts"][0]["chunk_id"] == public_chunk.id
     assert result["excerpts"][0]["text"] == "Canonical au"
     assert result["truncated"] is True
     with pytest.raises(HTTPException) as exc:
-        service.get_document_excerpt(db, user=member, document_id=restricted_doc.id)
+        service.get_document_excerpt(db, user=member, workspace_id="ws", document_id=restricted_doc.id)
     assert exc.value.status_code == 404
 
 
