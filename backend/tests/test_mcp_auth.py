@@ -81,4 +81,4 @@ def test_only_four_read_only_tools_are_registered_without_identity_arguments():
         properties = tool.parameters.get("properties", {})
         assert not {"user_id", "workspace_id", "tenant_id", "access_token"} & set(properties)
         assert tool.annotations is not None
-        assert tool.annotations.read_only_hint is True
+        assert tool.annotations.readOnlyHint is True
