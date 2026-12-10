@@ -133,7 +133,7 @@ def remove_document(document_id: str, db: Session = Depends(get_db), user: User 
 @router.post("/workspaces/{workspace_id}/chat", response_model=ChatResponse)
 def chat(workspace_id: str, payload: ChatRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     started = time.perf_counter()
-    assessment = assess_user_input(question)
+    assessment = assess_user_input(payload.question)
     if not assessment.allowed:
         raise HTTPException(400, {"code": assessment.reason_code, "message": "The question is empty, too long, or contains unsupported control characters."})
     question = assessment.normalized_text
@@ -157,7 +157,7 @@ def chat(workspace_id: str, payload: ChatRequest, db: Session = Depends(get_db),
     retrieval_details={}
     if effective_mode=="graph": evidence=[]
     else: evidence,retrieval_details=retrieve(db,workspace_id,question,plan.top_k,
-        mode="vector" if payload.retrieval_mode=="vector" else "hybrid",document_ids=allowed_ids,include_trace=True)
+        mode="vector" if effective_mode=="vector" else "hybrid",document_ids=allowed_ids,include_trace=True)
     claims = []
     if effective_mode in {"graph", "hybrid"}:
         try:
@@ -201,7 +201,7 @@ def chat(workspace_id: str, payload: ChatRequest, db: Session = Depends(get_db),
         "rrf_results":retrieval_details.get("rrf_results",[]),
         "graph_claims":graph_evidence,"final_context_sources":len(evidence)+len(graph_evidence),
         "estimated_context_tokens":context_chars//4,"query_plan":plan.model_dump(mode="json"),"policy_reason":decision.reason_code,"latency_ms":round((time.perf_counter()-started)*1000,2)}
-    strategy=([payload.retrieval_mode] if effective_mode=="graph" else
+    strategy=([effective_mode] if effective_mode=="graph" else
         ["dense"]+(["bm25"] if effective_mode=="hybrid" else [])+(["graph"] if claims else []))
     return ChatResponse(answer=answer,strategy=strategy,citations=citations,
         evidence_quality="supported" if (evidence or claims) else "insufficient_evidence",
