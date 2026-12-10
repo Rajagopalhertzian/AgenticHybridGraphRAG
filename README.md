@@ -1,6 +1,6 @@
-# HybridGraphRAG
+# AgenticHybridGraphRAG
 
-Hybrid vector + knowledge-graph retrieval workspace built with FastAPI, React/TypeScript, PostgreSQL, Qdrant, Neo4j, Redis/RQ, Groq and FastEmbed.
+Agentic hybrid vector + knowledge-graph retrieval workspace built with FastAPI, React/TypeScript, PostgreSQL, Qdrant, Neo4j, Redis/RQ, Groq and FastEmbed.
 
 ## Capabilities implemented
 
