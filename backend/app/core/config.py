@@ -2,18 +2,18 @@ from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    app_name: str = "HybridGraphRAG"
+    app_name: str = "AgenticHybridGraphRAG"
     environment: str = "development"
     secret_key: str = "change-me"
     access_token_expire_minutes: int = 60
-    database_url: str = "sqlite:///./graphintel.db"
+    database_url: str = "sqlite:///./agentic_hybridgraphrag.db"
     upload_dir: str = "./uploads"
     max_upload_mb: int = 30
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     qdrant_url: str = "http://localhost:6333"
     qdrant_api_key: str = ""
-    qdrant_collection: str = "graphintel_chunks"
+    qdrant_collection: str = "agentic_hybridgraphrag_chunks"
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_dimension: int = 384
     neo4j_uri: str = "bolt://localhost:7687"
