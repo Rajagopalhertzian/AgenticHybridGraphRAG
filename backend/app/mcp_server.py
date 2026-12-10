@@ -127,7 +127,7 @@ def ask_knowledge_base(
         return result.model_dump(mode="json")
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def retrieve_evidence(
     question: str,
     top_k: int = 6,
@@ -152,7 +152,7 @@ def retrieve_evidence(
         )
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def get_document_metadata(document_id: str, ctx: Context = None) -> dict:
     """Get allowlisted metadata for a document the authenticated user can read."""
     with _authenticated_session(ctx) as (db, user, workspace_id):
@@ -161,7 +161,7 @@ def get_document_metadata(document_id: str, ctx: Context = None) -> dict:
         )
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def get_document_excerpt(
     document_id: str,
     page_number: int | None = None,
