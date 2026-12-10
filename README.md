@@ -76,6 +76,10 @@ modal run modal_worker.py
 
 The RQ worker invocation is bounded by Modal's 24-hour execution window; restart it after that window. Validate external networking, durable upload/object storage, secrets, worker availability and smoke tests in the target Modal environment before relying on the deployment.
 
+## Agentic upgrade
+
+See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, guardrails, MCP scope and release acceptance criteria. Phase 1 policy and routing foundations are in place; later phases are tracked explicitly.
+
 ## Architecture
 
 **System design diagram:** [Open architecture diagram (Mermaid)](docs/architecture/HybridGraphRAG-system-architecture.md) · [Editable Eraser architecture](https://app.eraser.io/workspace/wEgeGSZ47vWUYA56hfTd?diagram=13bpwmT7UkD9ZFvXPvP8&layout=canvas) · [Ingestion/query sequence diagram](https://app.eraser.io/workspace/wEgeGSZ47vWUYA56hfTd?diagram=cbMLC7T_DKfrPhN9ei4-&layout=canvas)
