@@ -1,7 +1,7 @@
 """Read-only MCP adapter over the canonical application services.
 
-HTTP requests authenticate with the same bearer JWT issued by /api/v1/auth/login.
-For stdio, provide MCP_ACCESS_TOKEN in the server process environment.
+HTTP requests authenticate with a workspace-scoped MCP JWT issued by the authenticated REST token-exchange endpoint.
+For stdio, provide that workspace-scoped token as MCP_ACCESS_TOKEN in the server process environment.
 """
 from __future__ import annotations
 
