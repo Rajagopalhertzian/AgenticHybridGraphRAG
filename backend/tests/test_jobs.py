@@ -1,0 +1,30 @@
+from app.services import jobs
+
+
+class FakeQueue:
+    def __init__(self):
+        self.kwargs = None
+
+    def enqueue(self, *args, **kwargs):
+        self.kwargs = kwargs
+        return type("FakeJob", (), {"id": kwargs["job_id"]})()
+
+
+def test_ingestion_job_id_uses_rq_safe_characters(monkeypatch):
+    queue = FakeQueue()
+    monkeypatch.setattr(jobs, "job_queue", lambda name: queue)
+
+    job = jobs.enqueue_ingestion("doc-123", retry=True)
+
+    assert job.id.startswith("ingest-doc-123-")
+    assert ":" not in job.id
+
+
+def test_evaluation_job_id_uses_rq_safe_characters(monkeypatch):
+    queue = FakeQueue()
+    monkeypatch.setattr(jobs, "job_queue", lambda name: queue)
+
+    job = jobs.enqueue_evaluation("run-123")
+
+    assert job.id == "evaluation-run-123"
+    assert ":" not in job.id
