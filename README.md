@@ -27,7 +27,15 @@ Agentic hybrid vector + knowledge-graph retrieval workspace built with FastAPI, 
 - Each metric stores its actual score or an explicit error/not-applicable state. No synthetic score placeholders.
 - Run metadata includes dataset version, model, prompt version, retriever settings, build identifier, latency, evidence and JSON/CSV report export.
 
-### Operations
+### MCP integration
+- Four read-only tools for knowledge Q&A, evidence retrieval and authorized document metadata/excerpts.
+- Streamable HTTP endpoint mounted at `/mcp` and local stdio transport.
+- Existing application bearer JWT authentication, workspace membership checks, document ACLs, bounded outputs and audit events; MCP calls reuse QueryService.
+- No arbitrary SQL, shell, filesystem, write or administrative tools.
+
+See [MCP setup and security guide](docs/MCP.md).
+
+## Operations
 - Redis rate limiting, request IDs, structured request logs and Prometheus metrics at `/metrics`.
 - Docker Compose includes API, RQ worker and Redis.
 - Modal API and a separately run Modal worker entrypoint are provided.
@@ -78,7 +86,7 @@ The RQ worker invocation is bounded by Modal's 24-hour execution window; restart
 
 ## Agentic upgrade
 
-See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, guardrails, MCP scope and release acceptance criteria. Phase 1 policy and routing foundations are in place; later phases are tracked explicitly.
+See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, guardrails, MCP scope and release acceptance criteria. Phase 1 policy/routing and Phase 2 canonical QueryService are implemented. Phase 3 adds the read-only MCP adapter; verify the current GitHub Actions run before treating it as release-ready.
 
 ## Architecture
 
