@@ -12,11 +12,12 @@ from typing import Iterator, Literal
 from jose import JWTError, jwt
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.database import SessionLocal
-from app.models.entities import User
+from app.models.entities import User, WorkspaceMember
 from app.schemas import ChatRequest
 from app.services.query_service import query_service
 
@@ -32,23 +33,29 @@ def _bearer_token(ctx: Context) -> str:
 
 
 @contextmanager
-def _authenticated_session(ctx: Context) -> Iterator[tuple[Session, User]]:
+def _authenticated_session(ctx: Context) -> Iterator[tuple[Session, User, str]]:
     token = _bearer_token(ctx)
     if not token:
         raise ValueError("Authentication required. Send the application bearer token.")
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=["HS256"])
         user_id = payload.get("sub")
+        workspace_id = payload.get("workspace_id")
+        token_use = payload.get("token_use")
     except (JWTError, ValueError):
         raise ValueError("Invalid or expired application bearer token.") from None
-    if not user_id:
-        raise ValueError("Invalid or expired application bearer token.")
+    if not user_id or not workspace_id or token_use != "mcp":
+        raise ValueError("A workspace-scoped MCP token is required.")
     db = SessionLocal()
     try:
         user = db.get(User, user_id)
-        if not user:
+        membership = db.scalar(select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == workspace_id,
+            WorkspaceMember.user_id == user_id,
+        ))
+        if not user or not membership:
             raise ValueError("Invalid or expired application bearer token.")
-        yield db, user
+        yield db, user, workspace_id
     finally:
         db.close()
 
@@ -82,7 +89,6 @@ mcp = FastMCP(
 
 @mcp.tool()
 def ask_knowledge_base(
-    workspace_id: str,
     question: str,
     top_k: int = 6,
     retrieval_mode: Literal["vector", "graph", "hybrid"] = "hybrid",
@@ -92,7 +98,7 @@ def ask_knowledge_base(
 ) -> dict:
     """Answer a question using only evidence the authenticated user may access.
 
-    workspace_id is only a workspace selector; membership is verified server-side.
+    The workspace is embedded in the authenticated MCP token, not supplied by the caller.
     """
     if not 1 <= top_k <= 12 or not 1 <= graph_depth <= 2:
         raise ValueError("top_k must be 1..12 and graph_depth must be 1..2.")
@@ -103,7 +109,7 @@ def ask_knowledge_base(
         graph_depth=graph_depth,
         document_ids=document_ids,
     )
-    with _authenticated_session(ctx) as (db, user):
+    with _authenticated_session(ctx) as (db, user, workspace_id):
         result = query_service.execute(
             db,
             workspace_id=workspace_id,
@@ -116,7 +122,6 @@ def ask_knowledge_base(
 
 @mcp.tool()
 def retrieve_evidence(
-    workspace_id: str,
     question: str,
     top_k: int = 6,
     retrieval_mode: Literal["vector", "graph", "hybrid"] = "hybrid",
@@ -134,7 +139,7 @@ def retrieve_evidence(
         graph_depth=graph_depth,
         document_ids=document_ids,
     )
-    with _authenticated_session(ctx) as (db, user):
+    with _authenticated_session(ctx) as (db, user, workspace_id):
         return query_service.retrieve_evidence(
             db, workspace_id=workspace_id, user=user, request=request
         )
@@ -143,9 +148,9 @@ def retrieve_evidence(
 @mcp.tool()
 def get_document_metadata(document_id: str, ctx: Context = None) -> dict:
     """Get allowlisted metadata for a document the authenticated user can read."""
-    with _authenticated_session(ctx) as (db, user):
+    with _authenticated_session(ctx) as (db, user, workspace_id):
         return query_service.get_document_metadata(
-            db, user=user, document_id=document_id
+            db, user=user, workspace_id=workspace_id, document_id=document_id
         )
 
 
@@ -157,10 +162,11 @@ def get_document_excerpt(
     ctx: Context = None,
 ) -> dict:
     """Read at most 5,000 characters from indexed chunks of an authorized document."""
-    with _authenticated_session(ctx) as (db, user):
+    with _authenticated_session(ctx) as (db, user, workspace_id):
         return query_service.get_document_excerpt(
             db,
             user=user,
+            workspace_id=workspace_id,
             document_id=document_id,
             page_number=page_number,
             max_chars=max_chars,
