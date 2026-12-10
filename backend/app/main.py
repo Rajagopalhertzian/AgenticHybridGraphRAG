@@ -15,6 +15,7 @@ from app.api.routes import router
 from app.api.advanced_routes import router as advanced_router
 from app.services.vector_store import ensure_collection
 from app.services.jobs import redis_connection
+from app.mcp_server import mcp, mcp_http_app
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -55,7 +56,8 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         app.state.evaluation_recovery_error=str(exc)[:300]
     finally: db.close()
-    yield
+    async with mcp.session_manager.run():
+        yield
 
 app=FastAPI(title=settings.app_name,version="0.2.0",lifespan=lifespan)
 app.middleware("http")(observability_middleware)
@@ -64,6 +66,7 @@ app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in settings.cor
     allow_methods=["*"],allow_headers=["*"])
 app.include_router(router,prefix="/api/v1")
 app.include_router(advanced_router,prefix="/api/v1")
+app.mount("/mcp", mcp_http_app)
 
 @app.get("/metrics",include_in_schema=False)
 def metrics(): return metrics_response()
