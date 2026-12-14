@@ -21,8 +21,14 @@ async def observability_middleware(request:Request,call_next):
         status=response.status_code
         response.headers["X-Request-ID"]=request_id
         return response
-    except Exception:
-        logger.exception(json.dumps({"event":"request_exception","request_id":request_id,"method":request.method}))
+    except Exception as exc:
+        # Exception messages can contain provider payloads, credentials or user data.
+        logger.error(json.dumps({
+            "event": "request_exception",
+            "request_id": request_id,
+            "method": request.method,
+            "error_type": type(exc).__name__,
+        }))
         raise
     finally:
         route=getattr(request.scope.get("route"),"path",request.url.path)
