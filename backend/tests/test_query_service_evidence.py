@@ -328,3 +328,36 @@ def test_restricted_document_is_excluded_from_retrieval_and_chat_evidence(query_
     assert response.answer == "Public source answer [S1]"
     assert all(item.document_id != restricted_doc.id for item in response.citations)
     assert restricted_doc.filename not in str(response.model_dump(mode="json"))
+
+
+
+@pytest.mark.parametrize(
+    "provider_error",
+    [
+        TimeoutError("provider timeout: secret-timeout-value"),
+        RuntimeError("429 rate limit: secret-rate-limit-value"),
+    ],
+)
+def test_provider_timeout_and_rate_limit_are_normalized(query_db, monkeypatch, provider_error):
+    from app.schemas import ChatRequest
+    import app.services.query_service as query_module
+
+    db, member, _, _, public_chunk, _ = query_db
+    monkeypatch.setattr(
+        query_module, "retrieve",
+        lambda *args, **kwargs: ([{"chunk_id": public_chunk.id}], {}),
+    )
+    monkeypatch.setattr(
+        query_module, "generate_answer",
+        lambda *args, **kwargs: (_ for _ in ()).throw(provider_error),
+    )
+    with pytest.raises(HTTPException) as exc:
+        QueryService().execute(
+            db, workspace_id="ws", user=member,
+            request=ChatRequest(question="Answer from the source", retrieval_mode="vector"),
+            persist_conversation=False,
+        )
+    assert exc.value.status_code == 503
+    assert exc.value.detail["code"] == "model_provider_unavailable"
+    assert "secret-timeout-value" not in str(exc.value.detail)
+    assert "secret-rate-limit-value" not in str(exc.value.detail)
