@@ -68,10 +68,6 @@ Status: implementation committed; CI verification pending.
 
 ## Phase 5 — Hardening and release
 
-- Add security regression suites for tenant isolation across REST and MCP.
-- Add model/provider failure tests, rate/concurrency limits and per-user budgets.
-- Add structured traces for policy decisions, route choice, retrieval and evidence validation without logging secrets or raw sensitive content.
-- Add deployment and operator documentation, CI gates and end-to-end smoke tests.
 
 ## Acceptance criteria
 
