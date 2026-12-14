@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agentic.input_policy import assess_user_input
-from app.agentic.output import assess_evidence, verify_generated_answer
+from app.agentic.output import assess_evidence, bound_evidence_context, verify_generated_answer
 from app.agentic.planner import build_query_plan
 from app.agentic.policy import authorize_plan
 from app.core.security import require_document_access
@@ -114,6 +114,8 @@ class QueryService:
         graph_evidence, claims = self._validate_graph_evidence(
             db, raw_claims, workspace_id, user, allowed_ids
         )
+        evidence, graph_evidence = bound_evidence_context(evidence, graph_evidence)
+        claims = graph_evidence
 
         valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
         valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
