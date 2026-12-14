@@ -223,6 +223,11 @@ def test_query_service_marks_uncited_generation_as_partially_supported(query_db,
     assert response.evidence_quality == "partially_supported"
     assert response.citations[0].document_id == public_doc.id
     assert response.retrieval_trace["answer_verification"]["reason_code"] == "citation_coverage_incomplete"
+    serialized_trace = str(response.retrieval_trace)
+    assert "What does the source say?" not in serialized_trace
+    assert "Canonical authorized source text." not in serialized_trace
+    assert "vector_candidate_count" in response.retrieval_trace
+    assert "vector_candidates" not in response.retrieval_trace
 
 
 def test_provider_failure_returns_safe_503_without_persisting_conversation(query_db, monkeypatch):
@@ -292,3 +297,34 @@ def test_query_service_rejects_document_filter_from_another_workspace(query_db):
         )
     assert exc.value.status_code == 400
     assert "not indexed or permitted" in str(exc.value.detail)
+
+
+
+def test_restricted_document_is_excluded_from_retrieval_and_chat_evidence(query_db, monkeypatch):
+    from app.schemas import ChatRequest
+    import app.services.query_service as query_module
+
+    db, member, public_doc, restricted_doc, public_chunk, restricted_chunk = query_db
+    raw = [
+        {"chunk_id": public_chunk.id, "document_id": public_doc.id},
+        {"chunk_id": restricted_chunk.id, "document_id": restricted_doc.id},
+    ]
+    monkeypatch.setattr(query_module, "retrieve", lambda *args, **kwargs: (raw, {}))
+    monkeypatch.setattr(query_module, "generate_answer", lambda question, evidence, claims: (
+        "Public source answer [S1]" if all(item["document_id"] == public_doc.id for item in evidence)
+        else (_ for _ in ()).throw(AssertionError("restricted evidence reached generation"))
+    ))
+    request = ChatRequest(question="Summarize the authorized material", retrieval_mode="vector")
+
+    evidence_result = QueryService().retrieve_evidence(
+        db, workspace_id="ws", user=member, request=request
+    )
+    assert [item["document_id"] for item in evidence_result["evidence"]] == [public_doc.id]
+    assert restricted_doc.id not in str(evidence_result)
+
+    response = QueryService().execute(
+        db, workspace_id="ws", user=member, request=request, persist_conversation=False
+    )
+    assert response.answer == "Public source answer [S1]"
+    assert all(item.document_id != restricted_doc.id for item in response.citations)
+    assert restricted_doc.filename not in str(response.model_dump(mode="json"))
