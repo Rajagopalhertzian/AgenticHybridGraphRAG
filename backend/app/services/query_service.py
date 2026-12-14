@@ -120,11 +120,20 @@ class QueryService:
         valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
         valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
         evidence_assessment = assess_evidence(evidence, graph_evidence)
-        generated_answer = (
-            generate_answer(question, evidence, claims)
-            if evidence_assessment.sufficient
-            else ""
-        )
+        generated_answer = ""
+        if evidence_assessment.sufficient:
+            try:
+                generated_answer = generate_answer(question, evidence, claims)
+            except Exception:
+                # Do not persist a conversation or expose provider details/secrets on failure.
+                db.rollback()
+                raise HTTPException(
+                    status_code=503,
+                    detail={
+                        "code": "model_provider_unavailable",
+                        "message": "Answer generation is temporarily unavailable. Please retry later.",
+                    },
+                ) from None
         answer_verification = verify_generated_answer(
             generated_answer, valid_labels, evidence_sufficient=evidence_assessment.sufficient
         )
