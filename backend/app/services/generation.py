@@ -6,7 +6,7 @@ def generate_answer(question: str, evidence: list[dict], graph_claims: list[dict
         return "I could not find sufficient evidence in the selected, indexed workspace documents to answer this question."
     if not settings.groq_api_key:
         return "GROQ_API_KEY is not configured. Evidence retrieval completed, but answer generation is disabled."
-    client = Groq(api_key=settings.groq_api_key)
+    client = Groq(api_key=settings.groq_api_key, timeout=30.0, max_retries=0)
     context = []
     for i, item in enumerate(evidence, 1):
         context.append(f"[S{i}] {item['filename']} page {item['page_number']}\n{item['text']}")
