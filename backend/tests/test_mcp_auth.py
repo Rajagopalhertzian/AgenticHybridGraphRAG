@@ -82,3 +82,32 @@ def test_only_four_read_only_tools_are_registered_without_identity_arguments():
         assert not {"user_id", "workspace_id", "tenant_id", "access_token"} & set(properties)
         assert tool.annotations is not None
         assert tool.annotations.readOnlyHint is True
+
+
+def test_authenticated_session_rechecks_membership_on_every_connection(monkeypatch):
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with Session(engine) as setup:
+        setup.add(User(id="revoked-user", email="revoked@example.com", password_hash="x"))
+        setup.add(Workspace(id="revoked-workspace", owner_id="revoked-user", name="MCP test"))
+        setup.flush()
+        membership = WorkspaceMember(workspace_id="revoked-workspace", user_id="revoked-user", role="owner")
+        setup.add(membership)
+        setup.commit()
+
+    monkeypatch.setattr(mcp_server, "SessionLocal", lambda: Session(engine))
+    token = create_mcp_access_token("revoked-user", "revoked-workspace")
+    ctx = _context({"authorization": f"Bearer {token}"})
+    with mcp_server._authenticated_session(ctx):
+        pass
+
+    with Session(engine) as setup:
+        setup.query(WorkspaceMember).filter_by(
+            workspace_id="revoked-workspace", user_id="revoked-user"
+        ).delete()
+        setup.commit()
+
+    with pytest.raises(ValueError, match="Invalid or expired"):
+        with mcp_server._authenticated_session(ctx):
+            pass
+    engine.dispose()
