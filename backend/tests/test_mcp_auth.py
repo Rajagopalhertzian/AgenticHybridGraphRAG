@@ -111,3 +111,87 @@ def test_authenticated_session_rechecks_membership_on_every_connection(monkeypat
         with mcp_server._authenticated_session(ctx):
             pass
     engine.dispose()
+
+
+
+def test_mcp_tools_enforce_restricted_document_acl_across_all_operations(monkeypatch):
+    from app.models.entities import Chunk, Document
+    from app.core.security import create_mcp_access_token
+    import app.services.query_service as query_module
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with Session(engine) as setup:
+        owner = User(id="acl-owner", email="acl-owner@example.com", password_hash="x")
+        member = User(id="acl-member", email="acl-member@example.com", password_hash="x")
+        workspace = Workspace(id="acl-workspace", owner_id=owner.id, name="ACL test")
+        setup.add_all([owner, member, workspace])
+        setup.flush()
+        setup.add_all([
+            WorkspaceMember(workspace_id=workspace.id, user_id=owner.id, role="owner"),
+            WorkspaceMember(workspace_id=workspace.id, user_id=member.id, role="member"),
+        ])
+        public_doc = Document(
+            id="mcp-public-doc", workspace_id=workspace.id, uploaded_by=owner.id,
+            filename="public.pdf", file_path="/tmp/public.pdf", file_hash="a" * 64,
+            status="indexed", access_mode="workspace",
+        )
+        restricted_doc = Document(
+            id="mcp-restricted-doc", workspace_id=workspace.id, uploaded_by=owner.id,
+            filename="restricted.pdf", file_path="/tmp/restricted.pdf", file_hash="b" * 64,
+            status="indexed", access_mode="restricted",
+        )
+        setup.add_all([public_doc, restricted_doc])
+        setup.flush()
+        public_chunk = Chunk(
+            id="mcp-public-chunk", document_id=public_doc.id, workspace_id=workspace.id,
+            text="Authorized public evidence.", page_number=1,
+        )
+        restricted_chunk = Chunk(
+            id="mcp-restricted-chunk", document_id=restricted_doc.id, workspace_id=workspace.id,
+            text="Private restricted evidence.", page_number=2,
+        )
+        setup.add_all([public_chunk, restricted_chunk])
+        setup.commit()
+
+    monkeypatch.setattr(mcp_server, "SessionLocal", lambda: Session(engine))
+    monkeypatch.setattr(
+        query_module,
+        "retrieve",
+        lambda *args, **kwargs: (
+            [
+                {"chunk_id": "mcp-public-chunk", "document_id": "mcp-public-doc"},
+                {"chunk_id": "mcp-restricted-chunk", "document_id": "mcp-restricted-doc"},
+            ],
+            {},
+        ),
+    )
+    monkeypatch.setattr(
+        query_module, "generate_answer",
+        lambda *args, **kwargs: "The public source supports this answer. [S1]",
+    )
+    token = create_mcp_access_token("acl-member", "acl-workspace")
+    ctx = _context({"authorization": f"Bearer {token}"})
+
+    with pytest.raises(Exception) as metadata_error:
+        mcp_server.get_document_metadata("mcp-restricted-doc", ctx=ctx)
+    assert getattr(metadata_error.value, "status_code", None) == 404
+
+    with pytest.raises(Exception) as excerpt_error:
+        mcp_server.get_document_excerpt("mcp-restricted-doc", ctx=ctx)
+    assert getattr(excerpt_error.value, "status_code", None) == 404
+
+    evidence = mcp_server.retrieve_evidence(
+        "Summarize the indexed material", retrieval_mode="vector", ctx=ctx
+    )
+    assert [item["document_id"] for item in evidence["evidence"]] == ["mcp-public-doc"]
+    assert "Private restricted evidence." not in str(evidence)
+
+    answer = mcp_server.ask_knowledge_base(
+        "Summarize the indexed material", retrieval_mode="vector", ctx=ctx
+    )
+    assert answer["answer"] == "The public source supports this answer. [S1]"
+    assert all(item["document_id"] != "mcp-restricted-doc" for item in answer["citations"])
+    assert "restricted.pdf" not in str(answer)
+
+    engine.dispose()
