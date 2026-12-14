@@ -6,7 +6,6 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agentic.evidence import validate_citation_labels
 from app.agentic.input_policy import assess_user_input
 from app.agentic.output import assess_evidence, verify_generated_answer
 from app.agentic.planner import build_query_plan
