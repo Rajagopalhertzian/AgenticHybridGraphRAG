@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.agentic.evidence import validate_citation_labels
 from app.agentic.input_policy import assess_user_input
+from app.agentic.output import assess_evidence, verify_generated_answer
 from app.agentic.planner import build_query_plan
 from app.agentic.policy import authorize_plan
 from app.core.security import require_document_access
@@ -115,7 +116,18 @@ class QueryService:
             db, raw_claims, workspace_id, user, allowed_ids
         )
 
-        answer = generate_answer(question, evidence, claims)
+        valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
+        valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
+        evidence_assessment = assess_evidence(evidence, graph_evidence)
+        generated_answer = (
+            generate_answer(question, evidence, claims)
+            if evidence_assessment.sufficient
+            else ""
+        )
+        answer_verification = verify_generated_answer(
+            generated_answer, valid_labels, evidence_sufficient=evidence_assessment.sufficient
+        )
+        answer = answer_verification.answer
         citations = [
             Citation(
                 citation_type="vector",
@@ -140,9 +152,6 @@ class QueryService:
             )
             for i, item in enumerate(graph_evidence, 1)
         )
-        valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
-        valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
-        answer, invalid_citations = validate_citation_labels(answer, valid_labels)
 
         conversation_id = None
         message_id = None
@@ -178,6 +187,8 @@ class QueryService:
                     {
                         "retrieval_mode": effective_mode,
                         "source_count": len(evidence) + len(graph_evidence),
+                        "evidence_reason": evidence_assessment.reason_code,
+                        "answer_verification": answer_verification.reason_code,
                     }
                 ),
             )
@@ -200,7 +211,14 @@ class QueryService:
             "estimated_context_tokens": context_chars // 4,
             "query_plan": plan.model_dump(mode="json"),
             "policy_reason": decision.reason_code,
-            "invalid_citation_labels": invalid_citations,
+            "invalid_citation_labels": answer_verification.invalid_labels,
+            "evidence_assessment": evidence_assessment.model_dump(mode="json"),
+            "answer_verification": {
+                "reason_code": answer_verification.reason_code,
+                "referenced_labels": answer_verification.referenced_labels,
+                "evidence_quality": answer_verification.evidence_quality,
+            },
+            "execution_steps": ["classify", "plan", "retrieve", "assess_evidence", "answer", "verify_output"],
             "latency_ms": round((time.perf_counter() - started) * 1000, 2),
         }
         strategy = (
@@ -214,7 +232,7 @@ class QueryService:
             answer=answer,
             strategy=strategy,
             citations=citations,
-            evidence_quality="supported" if (evidence or graph_evidence) else "insufficient_evidence",
+            evidence_quality=answer_verification.evidence_quality,
             conversation_id=conversation_id,
             message_id=message_id,
             graph_evidence=graph_evidence,
