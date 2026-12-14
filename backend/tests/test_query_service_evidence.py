@@ -260,3 +260,35 @@ def test_provider_failure_returns_safe_503_without_persisting_conversation(query
     assert db.scalar(select(func.count()).select_from(Conversation)) == 0
     assert db.scalar(select(func.count()).select_from(Message)) == 0
     assert db.scalar(select(func.count()).select_from(AuditEvent)) == 0
+
+
+def test_query_service_rejects_document_filter_from_another_workspace(query_db):
+    from app.models.entities import Document, Workspace
+    from app.schemas import ChatRequest
+
+    db, member, *_ = query_db
+    foreign_owner = User(id="foreign-owner", email="foreign@example.com", password_hash="x")
+    foreign_workspace = Workspace(id="foreign-ws", owner_id=foreign_owner.id, name="foreign")
+    db.add_all([foreign_owner, foreign_workspace])
+    db.flush()
+    foreign_document = Document(
+        id="foreign-doc", workspace_id=foreign_workspace.id, uploaded_by=foreign_owner.id,
+        filename="foreign.pdf", file_path="/tmp/foreign.pdf", file_hash="f" * 64,
+        status="indexed", access_mode="workspace",
+    )
+    db.add(foreign_document)
+    db.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        QueryService().retrieve_evidence(
+            db,
+            workspace_id="ws",
+            user=member,
+            request=ChatRequest(
+                question="What does this document say?",
+                retrieval_mode="vector",
+                document_ids=[foreign_document.id],
+            ),
+        )
+    assert exc.value.status_code == 400
+    assert "not indexed or permitted" in str(exc.value.detail)
