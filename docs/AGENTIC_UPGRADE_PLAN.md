@@ -80,6 +80,7 @@ Completed in the initial hardening pass:
 - Normalize model-provider exceptions to a stable HTTP 503 response. Provider exception messages are not returned to REST/MCP callers, and failed generation does not persist a conversation or success audit event.
 - Revalidate MCP workspace membership for every authenticated session; a previously issued workspace token stops working after membership revocation.
 - Request exception logs record correlation ID, method and exception class only; raw exception messages and traceback payloads are not written to application logs.
+- The unauthenticated readiness endpoint reports dependency state (`ok`/`error`) without returning raw database, Redis, Qdrant or Neo4j exception details.
 - Add a separate Redis-backed per-user HTTP request budget (60/minute by default) alongside the existing per-IP limit. MCP HTTP requests pass through the same FastAPI middleware.
 - Add regression tests for provider failure/no persistence, revoked MCP membership, exception-message redaction, per-user rate limiting and cross-workspace document filters in the shared QueryService.
 - Add MCP adapter regression coverage proving restricted documents are denied by metadata/excerpt tools and excluded from evidence retrieval and answer generation.
