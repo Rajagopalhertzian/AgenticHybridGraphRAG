@@ -8,7 +8,7 @@ def test_readiness_does_not_expose_dependency_exception_details(monkeypatch):
     from fastapi import HTTPException
     from app import main
     from app.core import database
-    from app.services import jobs, vector_store
+    from app.services import vector_store
     from neo4j import GraphDatabase
 
     class BrokenConnection:
@@ -26,7 +26,7 @@ def test_readiness_does_not_expose_dependency_exception_details(monkeypatch):
             pass
 
     monkeypatch.setattr(database.engine, "connect", lambda: BrokenConnection())
-    monkeypatch.setattr(jobs, "redis_connection", lambda: type(
+    monkeypatch.setattr(main, "redis_connection", lambda: type(
         "BrokenRedis", (), {"ping": lambda self: (_ for _ in ()).throw(
             RuntimeError("redis://:secret@cache/0")
         )})())
