@@ -39,7 +39,7 @@ See [MCP setup and security guide](docs/MCP.md).
 - Redis rate limiting, request IDs, structured request logs and Prometheus metrics at `/metrics`.
 - Docker Compose includes API, RQ worker and Redis.
 - Modal API and a separately run Modal worker entrypoint are provided.
-- CI runs backend compile/tests and a frontend production build.
+- CI runs backend compile/tests and a frontend production build using Node.js 24-compatible GitHub Actions. `python scripts/smoke_check.py --base-url <API_BASE_URL>` checks live liveness, configured dependency readiness and metrics endpoints.
 
 ## Local setup
 
@@ -86,7 +86,7 @@ The RQ worker invocation is bounded by Modal's 24-hour execution window; restart
 
 ## Agentic upgrade
 
-See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, guardrails, MCP scope and release acceptance criteria. Phases 1–4 (policy, canonical QueryService, read-only MCP, bounded evidence assessment and output verification) are implemented and CI-verified. Phase 5 hardening is in progress: provider failures are normalized, revoked MCP workspace membership is rechecked, request exception logs redact raw exception messages, and authenticated HTTP requests have a Redis-backed per-user budget in addition to the per-IP limit, and model-backed queries use a cross-worker per-user concurrency lease.
+See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, guardrails, MCP scope and release acceptance criteria. Phases 1–4 (policy, canonical QueryService, read-only MCP, bounded evidence assessment and output verification) are implemented and CI-verified. Phase 5 hardening is in progress: provider failures are normalized, revoked MCP workspace membership is rechecked, request exception logs redact raw exception messages, authenticated HTTP requests have a Redis-backed per-user budget in addition to the per-IP limit, model-backed queries use a cross-worker per-user concurrency lease, and MCP ACL regression tests cover restricted-document access. A deployment smoke-check script is available; live environment validation remains outstanding.
 
 ## Architecture
 
