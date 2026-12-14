@@ -70,6 +70,12 @@ Status: implemented and verified by successful CI.
 
 Status: in progress; initial hardening changes committed and CI-verified.
 
+Completed and CI-verified:
+- Add a Redis-backed per-user concurrency lease around model-backed QueryService execution. The lease is shared across REST and MCP workers, expires after the configured safety window, and returns 429 when the user's slots are full. Production fails closed if Redis cannot enforce the budget. Defaults: 3 concurrent queries per user and a 300-second lease.
+- Reduce retrieval traces to aggregate candidate counts and evidence-quality metadata; raw vector/lexical candidates and graph excerpts are no longer copied into the trace.
+- Add restricted-document regression coverage for evidence retrieval and chat generation, and verify traces do not contain the question or canonical source excerpt.
+- Add provider timeout and throttling failure tests; both are normalized to the safe provider-unavailable response.
+
 Completed in the initial hardening pass:
 - Normalize model-provider exceptions to a stable HTTP 503 response. Provider exception messages are not returned to REST/MCP callers, and failed generation does not persist a conversation or success audit event.
 - Revalidate MCP workspace membership for every authenticated session; a previously issued workspace token stops working after membership revocation.
@@ -78,10 +84,10 @@ Completed in the initial hardening pass:
 - Add regression tests for provider failure/no persistence, revoked MCP membership, exception-message redaction, per-user rate limiting and cross-workspace document filters in the shared QueryService.
 
 Remaining before Phase 5 acceptance:
-- Add a Redis-backed per-user concurrency lease around model-backed QueryService execution. The lease is shared across REST and MCP workers, expires automatically after the configured safety window, and returns 429 when the user's slots are full. Production fails closed if Redis cannot enforce the budget.
-- Expand cross-protocol tests for restricted-document denial across metadata, excerpts, retrieval and chat responses.
 - Add provider timeout/rate-limit-specific tests and deployment smoke checks against configured service dependencies.
-- Keep traces aggregate-only: candidate counts and evidence-quality metadata, not raw candidate payloads, question text or source excerpts. Add regression coverage for this boundary.
+- Apply the same QueryService ACL boundary to REST and MCP operations; add restricted-document regression tests for metadata, excerpts, retrieval and chat evidence.
+- Add provider timeout/rate-limit-specific tests and deployment smoke checks against configured service dependencies.
+- Keep traces aggregate-only: candidate counts and evidence-quality metadata, not raw candidate payloads, question text or source excerpts. Regression coverage verifies the trace boundary.
 
 
 ## Acceptance criteria
