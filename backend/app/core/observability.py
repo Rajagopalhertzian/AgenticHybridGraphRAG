@@ -2,6 +2,7 @@
 import json, logging, time, uuid
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response
+from jose import JWTError, jwt
 from prometheus_client import Counter, Histogram, CONTENT_TYPE_LATEST, generate_latest
 from app.core.config import settings
 from app.services.jobs import redis_connection
@@ -43,13 +44,26 @@ async def rate_limit_middleware(request:Request,call_next):
     client=request.client.host if request.client else "unknown"
     minute=int(time.time()//60)
     key=f"api-rate:{client}:{minute}"
+    user_id = None
+    authorization = request.headers.get("authorization", "")
+    if authorization.lower().startswith("bearer "):
+        try:
+            payload = jwt.decode(authorization[7:].strip(), settings.secret_key, algorithms=["HS256"])
+            user_id = payload.get("sub")
+        except (JWTError, ValueError):
+            user_id = None
     try:
         pipe=redis_connection().pipeline()
         pipe.incr(key);pipe.expire(key,120)
-        count,_=pipe.execute()
+        if user_id:
+            user_key=f"api-user-rate:{user_id}:{minute}"
+            pipe.incr(user_key);pipe.expire(user_key,120)
+        counts=pipe.execute()
+        count=counts[0]
+        user_count=counts[2] if user_id else 0
     except Exception:
         return JSONResponse(status_code=503,content={"detail":"Rate-limit service unavailable"})
-    if count>settings.api_rate_limit_per_minute:
+    if count>settings.api_rate_limit_per_minute or user_count>settings.api_user_rate_limit_per_minute:
         return JSONResponse(status_code=429,content={"detail":"Rate limit exceeded; retry in the next minute"})
     return await call_next(request)
 
