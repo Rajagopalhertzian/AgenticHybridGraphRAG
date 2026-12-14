@@ -176,3 +176,50 @@ def test_retrieve_evidence_returns_canonical_chunks_without_answer_generation(qu
     assert result["evidence"][0]["document_id"] == public_doc.id
     assert result["evidence"][0]["text"] == "Canonical authorized source text."
     assert "answer" not in result
+
+
+def test_query_service_skips_generation_when_authorized_retrieval_is_empty(query_db, monkeypatch):
+    from app.schemas import ChatRequest
+    import app.services.query_service as query_module
+
+    db, member, *_ = query_db
+    monkeypatch.setattr(query_module, "retrieve", lambda *args, **kwargs: ([], {}))
+    monkeypatch.setattr(
+        query_module,
+        "generate_answer",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("generation must be skipped")),
+    )
+    response = QueryService().execute(
+        db,
+        workspace_id="ws",
+        user=member,
+        request=ChatRequest(question="What does the source say?", retrieval_mode="vector"),
+        persist_conversation=False,
+    )
+    assert response.evidence_quality == "insufficient_evidence"
+    assert "could not find sufficient authorized evidence" in response.answer
+    assert response.retrieval_trace["evidence_assessment"]["sufficient"] is False
+    assert response.retrieval_trace["execution_steps"][-1] == "verify_output"
+
+
+def test_query_service_marks_uncited_generation_as_partially_supported(query_db, monkeypatch):
+    from app.schemas import ChatRequest
+    import app.services.query_service as query_module
+
+    db, member, public_doc, _, public_chunk, _ = query_db
+    monkeypatch.setattr(
+        query_module,
+        "retrieve",
+        lambda *args, **kwargs: ([{"chunk_id": public_chunk.id}], {}),
+    )
+    monkeypatch.setattr(query_module, "generate_answer", lambda *args, **kwargs: "The answer is in the source.")
+    response = QueryService().execute(
+        db,
+        workspace_id="ws",
+        user=member,
+        request=ChatRequest(question="What does the source say?", retrieval_mode="vector"),
+        persist_conversation=False,
+    )
+    assert response.evidence_quality == "partially_supported"
+    assert response.citations[0].document_id == public_doc.id
+    assert response.retrieval_trace["answer_verification"]["reason_code"] == "citation_coverage_incomplete"
