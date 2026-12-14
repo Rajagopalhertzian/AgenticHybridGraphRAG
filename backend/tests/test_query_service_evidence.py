@@ -223,3 +223,40 @@ def test_query_service_marks_uncited_generation_as_partially_supported(query_db,
     assert response.evidence_quality == "partially_supported"
     assert response.citations[0].document_id == public_doc.id
     assert response.retrieval_trace["answer_verification"]["reason_code"] == "citation_coverage_incomplete"
+
+
+def test_provider_failure_returns_safe_503_without_persisting_conversation(query_db, monkeypatch):
+    from sqlalchemy import func, select
+    from app.models.entities import AuditEvent, Conversation, Message
+    from app.schemas import ChatRequest
+    import app.services.query_service as query_module
+
+    db, member, _, _, public_chunk, _ = query_db
+    monkeypatch.setattr(
+        query_module,
+        "retrieve",
+        lambda *args, **kwargs: ([{"chunk_id": public_chunk.id}], {}),
+    )
+
+    def fail_generation(*args, **kwargs):
+        raise RuntimeError("provider response contained secret-token-value")
+
+    monkeypatch.setattr(query_module, "generate_answer", fail_generation)
+    with pytest.raises(HTTPException) as exc:
+        QueryService().execute(
+            db,
+            workspace_id="ws",
+            user=member,
+            request=ChatRequest(question="What does the source say?", retrieval_mode="vector"),
+            persist_conversation=True,
+        )
+
+    assert exc.value.status_code == 503
+    assert exc.value.detail == {
+        "code": "model_provider_unavailable",
+        "message": "Answer generation is temporarily unavailable. Please retry later.",
+    }
+    assert "secret-token-value" not in str(exc.value.detail)
+    assert db.scalar(select(func.count()).select_from(Conversation)) == 0
+    assert db.scalar(select(func.count()).select_from(Message)) == 0
+    assert db.scalar(select(func.count()).select_from(AuditEvent)) == 0
