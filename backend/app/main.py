@@ -81,19 +81,19 @@ def ready():
     try:
         with engine.connect() as conn: conn.execute(text("SELECT 1"))
         checks["database"]="ok"
-    except Exception as exc: checks["database"]=str(exc)[:180]
+    except Exception: checks["database"]="error"
     try:
         redis_connection().ping(); checks["redis"]="ok"
-    except Exception as exc: checks["redis"]=str(exc)[:180]
+    except Exception: checks["redis"]="error"
     try:
         from app.services.vector_store import client
         client().get_collections(); checks["qdrant"]="ok"
-    except Exception as exc: checks["qdrant"]=str(exc)[:180]
+    except Exception: checks["qdrant"]="error"
     try:
         from neo4j import GraphDatabase
         driver=GraphDatabase.driver(settings.neo4j_uri,auth=(settings.neo4j_username,settings.neo4j_password))
         driver.verify_connectivity();driver.close();checks["neo4j"]="ok"
-    except Exception as exc: checks["neo4j"]=str(exc)[:180]
+    except Exception: checks["neo4j"]="error"
     ready=all(v=="ok" for v in checks.values())
     if not ready: raise HTTPException(503,{"status":"not_ready","dependencies":checks})
     return {"status":"ready","dependencies":checks}
