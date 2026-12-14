@@ -61,3 +61,37 @@ def test_empty_and_oversized_answers_receive_safe_fallbacks():
     assert empty.reason_code == "empty_generated_answer"
     assert oversized.reason_code == "answer_output_limit_exceeded"
     assert len(oversized.answer) < 12001
+
+
+def test_context_budget_caps_vector_and_graph_evidence():
+    from app.agentic.output import MAX_CONTEXT_CHARS, bound_evidence_context
+
+    vector = [
+        {
+            "filename": "source.pdf",
+            "page_number": 1,
+            "text": "v" * 5000,
+        }
+        for _ in range(12)
+    ]
+    graph = [
+        {
+            "subject": "A",
+            "predicate": "RELATES_TO",
+            "object": "B",
+            "source_excerpt": "g" * 3000,
+            "path_entities": [str(i) for i in range(20)],
+        }
+        for _ in range(20)
+    ]
+    bounded_vector, bounded_graph = bound_evidence_context(vector, graph)
+    consumed = sum(len(item["text"]) + len(item["filename"]) + 32 for item in bounded_vector)
+    consumed += sum(
+        len(item["subject"]) + len(item["predicate"]) + len(item["object"])
+        + len(item["source_excerpt"]) + 48
+        for item in bounded_graph
+    )
+    assert consumed <= MAX_CONTEXT_CHARS
+    assert all(len(item["text"]) <= 1800 for item in bounded_vector)
+    assert all(len(item["source_excerpt"]) <= 1000 for item in bounded_graph)
+    assert all(len(item["path_entities"]) <= 12 for item in bounded_graph)
