@@ -86,7 +86,7 @@ The RQ worker invocation is bounded by Modal's 24-hour execution window; restart
 
 ## Agentic upgrade
 
-See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, guardrails, MCP scope and release acceptance criteria. Phases 1–3 (policy, canonical QueryService and read-only MCP) are implemented and CI-verified. Phase 4 adds bounded evidence assessment, context/token/time budgets and citation/output verification; its CI run is pending.
+See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, guardrails, MCP scope and release acceptance criteria. Phases 1–4 (policy, canonical QueryService, read-only MCP, bounded evidence assessment and output verification) are implemented and CI-verified. Phase 5 hardening is in progress: provider failures are normalized, revoked MCP workspace membership is rechecked, and request exception logs redact raw exception messages.
 
 ## Architecture
 
