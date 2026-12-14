@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     ragas_enabled: bool = True
     api_rate_limit_per_minute: int = 120
     api_user_rate_limit_per_minute: int = 60
+    max_concurrent_queries_per_user: int = 3
+    query_concurrency_lease_seconds: int = 300
     mcp_allowed_hosts: str = "localhost,localhost:*,127.0.0.1,127.0.0.1:*,testserver,testserver:*"
     cors_origins: str = "http://localhost:5173"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
