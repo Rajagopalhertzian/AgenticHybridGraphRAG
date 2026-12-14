@@ -26,7 +26,7 @@ Important boundary: injection-marker detection is heuristic only. It is not trea
 
 ## Phase 2 — Canonical query service and evidence boundary
 
-Status: implemented; CI verification tracked in the current Actions run.
+Status: implemented and verified by the successful Phase 3 CI run.
 
 - Extract the REST chat flow into one QueryService.
 - Ensure workspace membership and document ACL checks happen before retrieval and before evidence reaches the model.
@@ -38,7 +38,7 @@ Status: implemented; CI verification tracked in the current Actions run.
 
 ## Phase 3 — Read-only MCP
 
-Status: implementation committed; CI verification pending.
+Status: implemented and verified by the successful CI run.
 
 - Add the official MCP Python SDK with a pinned compatible version.
 - Provide Streamable HTTP for remote clients and stdio for local development.
@@ -56,11 +56,15 @@ Implementation: `backend/app/mcp_server.py`, `backend/app/services/query_service
 
 ## Phase 4 — Bounded orchestration and output verification
 
-- Use a small typed state machine: classify → plan → retrieve → assess evidence → answer.
-- Add bounded comparison decomposition only where evaluation shows value.
-- Validate output structure, citation references and evidence sufficiency before persistence.
-- Enforce step, token, time and retry budgets.
-- Preserve deterministic RAG fallback; no multi-agent framework unless a measured requirement justifies it.
+Status: implementation committed; CI verification pending.
+
+- QueryService now follows a bounded classify → plan → retrieve → assess evidence → answer → verify output sequence.
+- Evidence assessment runs only on canonical, ACL-validated SQL chunk text and graph claims. If no usable evidence exists, generation is skipped and a deterministic insufficient-evidence response is returned.
+- A deterministic context budget caps model input at 24,000 characters, with per-source excerpt limits and a bounded graph path list.
+- Groq generation has a 30-second request timeout, zero automatic retries and an 1,800 completion-token cap.
+- Output verification caps answer text at 12,000 characters, strips citation labels that do not map to retrieved evidence, and downgrades uncited or invalidly cited answers to `partially_supported`.
+- Evidence sufficiency, citation verification reason codes and the fixed execution stages are recorded in the retrieval trace; validation happens before conversation persistence.
+- Comparison decomposition is intentionally deferred until evaluation demonstrates a measurable benefit. No multi-agent framework is introduced.
 
 ## Phase 5 — Hardening and release
 
