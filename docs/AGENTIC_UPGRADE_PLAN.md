@@ -68,7 +68,7 @@ Status: implemented and verified by successful CI.
 
 ## Phase 5 — Hardening and release
 
-Status: in progress; initial hardening changes committed and CI-verified.
+Status: in progress; automated hardening and cross-protocol regression coverage are implemented. The deployment smoke-check script is added; a live deployment check is still required.
 
 Completed and CI-verified:
 - Add a Redis-backed per-user concurrency lease around model-backed QueryService execution. The lease is shared across REST and MCP workers, expires after the configured safety window, and returns 429 when the user's slots are full. Production fails closed if Redis cannot enforce the budget. Defaults: 3 concurrent queries per user and a 300-second lease.
@@ -82,13 +82,16 @@ Completed in the initial hardening pass:
 - Request exception logs record correlation ID, method and exception class only; raw exception messages and traceback payloads are not written to application logs.
 - Add a separate Redis-backed per-user HTTP request budget (60/minute by default) alongside the existing per-IP limit. MCP HTTP requests pass through the same FastAPI middleware.
 - Add regression tests for provider failure/no persistence, revoked MCP membership, exception-message redaction, per-user rate limiting and cross-workspace document filters in the shared QueryService.
+- Add MCP adapter regression coverage proving restricted documents are denied by metadata/excerpt tools and excluded from evidence retrieval and answer generation.
+- Add a deployment smoke-check script for liveness, dependency readiness (PostgreSQL, Redis, Qdrant and Neo4j) and Prometheus metrics.
 
 Remaining before Phase 5 acceptance:
-- Add provider timeout/rate-limit-specific tests and deployment smoke checks against configured service dependencies.
-- Apply the same QueryService ACL boundary to REST and MCP operations; add restricted-document regression tests for metadata, excerpts, retrieval and chat evidence.
-- Add provider timeout/rate-limit-specific tests and deployment smoke checks against configured service dependencies.
-- Keep traces aggregate-only: candidate counts and evidence-quality metadata, not raw candidate payloads, question text or source excerpts. Regression coverage verifies the trace boundary.
+- Run `python scripts/smoke_check.py --base-url <deployment-url>` against a live deployment with its configured PostgreSQL, Redis, Qdrant and Neo4j services; verify the deployment's Groq credentials by completing an authenticated, evidence-backed chat request.
+- Run and review the new MCP adapter regression test covering restricted-document metadata, excerpts, retrieval and answer generation; shared QueryService ACL tests remain the canonical policy tests.
+- Review and, if necessary, adjust the 300-second concurrency lease against the deployment's maximum request duration and worker lifecycle. The lease currently expires rather than being renewed.
 
+
+CI uses Node.js 24-compatible GitHub Actions releases (`checkout@v5`, `setup-node@v6`, `setup-python@v6`) to avoid the Node.js 20 runtime deprecation warnings.
 
 ## Acceptance criteria
 
