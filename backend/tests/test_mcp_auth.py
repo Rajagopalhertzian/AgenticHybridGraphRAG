@@ -115,6 +115,7 @@ def test_authenticated_session_rechecks_membership_on_every_connection(monkeypat
 
 
 def test_mcp_tools_enforce_restricted_document_acl_across_all_operations(monkeypatch):
+    from fastapi import HTTPException
     from app.models.entities import Chunk, Document
     from app.core.security import create_mcp_access_token
     import app.services.query_service as query_module
@@ -173,11 +174,11 @@ def test_mcp_tools_enforce_restricted_document_acl_across_all_operations(monkeyp
     token = create_mcp_access_token("acl-member", "acl-workspace")
     ctx = _context({"authorization": f"Bearer {token}"})
 
-    with pytest.raises(Exception) as metadata_error:
+    with pytest.raises(HTTPException) as metadata_error:
         mcp_server.get_document_metadata("mcp-restricted-doc", ctx=ctx)
     assert getattr(metadata_error.value, "status_code", None) == 404
 
-    with pytest.raises(Exception) as excerpt_error:
+    with pytest.raises(HTTPException) as excerpt_error:
         mcp_server.get_document_excerpt("mcp-restricted-doc", ctx=ctx)
     assert getattr(excerpt_error.value, "status_code", None) == 404
 
