@@ -56,7 +56,7 @@ Implementation: `backend/app/mcp_server.py`, `backend/app/services/query_service
 
 ## Phase 4 — Bounded orchestration and output verification
 
-Status: implementation committed; CI verification pending.
+Status: implemented and verified by successful CI.
 
 - QueryService now follows a bounded classify → plan → retrieve → assess evidence → answer → verify output sequence.
 - Evidence assessment runs only on canonical, ACL-validated SQL chunk text and graph claims. If no usable evidence exists, generation is skipped and a deterministic insufficient-evidence response is returned.
@@ -67,6 +67,21 @@ Status: implementation committed; CI verification pending.
 - Comparison decomposition is intentionally deferred until evaluation demonstrates a measurable benefit. No multi-agent framework is introduced.
 
 ## Phase 5 — Hardening and release
+
+Status: in progress; initial hardening changes committed. CI verification pending.
+
+Completed in the initial hardening pass:
+- Normalize model-provider exceptions to a stable HTTP 503 response. Provider exception messages are not returned to REST/MCP callers, and failed generation does not persist a conversation or success audit event.
+- Revalidate MCP workspace membership for every authenticated session; a previously issued workspace token stops working after membership revocation.
+- Request exception logs record correlation ID, method and exception class only; raw exception messages and traceback payloads are not written to application logs.
+- Add a separate Redis-backed per-user HTTP request budget (60/minute by default) alongside the existing per-IP limit. MCP HTTP requests pass through the same FastAPI middleware.
+- Add regression tests for provider failure/no persistence, revoked MCP membership, exception-message redaction, per-user rate limiting and cross-workspace document filters in the shared QueryService.
+
+Remaining before Phase 5 acceptance:
+- Define bounded chat concurrency without duplicating the existing Redis rate limiter. The stdio MCP transport is a locally launched process and does not pass through HTTP rate-limit middleware; its host process must be treated as trusted.
+- Expand cross-protocol tests for restricted-document denial across metadata, excerpts, retrieval and chat responses.
+- Add provider timeout/rate-limit-specific tests and deployment smoke checks against configured service dependencies.
+- Verify structured traces and metrics contain no question text, source excerpts, tokens or secrets.
 
 
 ## Acceptance criteria
