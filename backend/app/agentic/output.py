@@ -7,6 +7,9 @@ from app.agentic.evidence import validate_citation_labels
 
 _CITATION_PATTERN = re.compile(r"\[(S\d+|G\d+)\]")
 MAX_ANSWER_CHARS = 12_000
+MAX_CONTEXT_CHARS = 24_000
+MAX_VECTOR_EXCERPT_CHARS = 1_800
+MAX_GRAPH_EXCERPT_CHARS = 1_000
 INSUFFICIENT_EVIDENCE_ANSWER = (
     "I could not find sufficient authorized evidence in the selected, indexed workspace "
     "documents to answer this question."
@@ -28,6 +31,48 @@ class AnswerVerification(BaseModel):
     referenced_labels: list[str]
     invalid_labels: list[str]
     reason_code: str
+
+
+
+def bound_evidence_context(
+    vector_evidence: list[dict], graph_evidence: list[dict]
+) -> tuple[list[dict], list[dict]]:
+    """Apply a deterministic character budget before evidence reaches the model."""
+    remaining = MAX_CONTEXT_CHARS
+    bounded_vector = []
+    for item in vector_evidence:
+        if remaining <= 0:
+            break
+        metadata_cost = len(str(item.get("filename", ""))) + 32
+        text_budget = min(MAX_VECTOR_EXCERPT_CHARS, max(0, remaining - metadata_cost))
+        excerpt = str(item.get("text", ""))[:text_budget]
+        if not excerpt.strip():
+            continue
+        bounded_vector.append({**item, "text": excerpt})
+        remaining -= metadata_cost + len(excerpt)
+
+    bounded_graph = []
+    for item in graph_evidence:
+        if remaining <= 0:
+            break
+        subject = str(item.get("subject", ""))[:200]
+        predicate = str(item.get("predicate", ""))[:100]
+        object_value = str(item.get("object", ""))[:200]
+        metadata_cost = len(subject) + len(predicate) + len(object_value) + 48
+        excerpt_budget = min(MAX_GRAPH_EXCERPT_CHARS, max(0, remaining - metadata_cost))
+        excerpt = str(item.get("source_excerpt", ""))[:excerpt_budget]
+        if not all((subject.strip(), predicate.strip(), object_value.strip(), excerpt.strip())):
+            continue
+        bounded_graph.append({
+            **item,
+            "subject": subject,
+            "predicate": predicate,
+            "object": object_value,
+            "source_excerpt": excerpt,
+            "path_entities": list(item.get("path_entities", []))[:12],
+        })
+        remaining -= metadata_cost + len(excerpt)
+    return bounded_vector, bounded_graph
 
 
 def assess_evidence(vector_evidence: list[dict], graph_evidence: list[dict]) -> EvidenceAssessment:
