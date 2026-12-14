@@ -33,6 +33,23 @@ class QueryService:
         request: ChatRequest,
         persist_conversation: bool = True,
     ) -> ChatResponse:
+        from app.services.query_concurrency import query_concurrency_slot
+
+        with query_concurrency_slot(user.id):
+            return self._execute_with_slot(
+                db, workspace_id=workspace_id, user=user, request=request,
+                persist_conversation=persist_conversation,
+            )
+
+    def _execute_with_slot(
+        self,
+        db: Session,
+        *,
+        workspace_id: str,
+        user: User,
+        request: ChatRequest,
+        persist_conversation: bool = True,
+    ) -> ChatResponse:
         started = time.perf_counter()
         assessment = assess_user_input(request.question)
         if not assessment.allowed:
@@ -213,10 +230,11 @@ class QueryService:
             "workspace_id": workspace_id,
             "document_filter": allowed_ids,
             "graph_depth": plan.graph_depth,
-            "vector_candidates": retrieval_details.get("vector_candidates", []),
-            "lexical_candidates": retrieval_details.get("lexical_candidates", []),
-            "rrf_results": retrieval_details.get("rrf_results", []),
-            "graph_claims": graph_evidence,
+            # Traces expose aggregate diagnostics only, never user questions or source text.
+            "vector_candidate_count": len(retrieval_details.get("vector_candidates", [])),
+            "lexical_candidate_count": len(retrieval_details.get("lexical_candidates", [])),
+            "rrf_result_count": len(retrieval_details.get("rrf_results", [])),
+            "graph_claim_count": len(graph_evidence),
             "final_context_sources": len(evidence) + len(graph_evidence),
             "estimated_context_tokens": context_chars // 4,
             "query_plan": plan.model_dump(mode="json"),
