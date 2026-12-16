@@ -12,7 +12,7 @@ class FakeRedis:
 
     def eval(self, script, key_count, key, token, *args):
         self.calls.append((script, key_count, key, token, args))
-        if "ZREMRANGEBYSCORE" in script:
+        if "ZREMRANGEBYSCORE" in script or "ZSCORE" in script:
             return self.acquired
         return 1
 
