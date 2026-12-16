@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agentic.orchestration import run_preflight
+from app.agentic.orchestration import run_preflight, run_retrieval_workflow
 from app.agentic.output import assess_evidence, bound_evidence_context, verify_generated_answer
 from app.core.security import require_document_access
 from app.models.entities import (
@@ -99,42 +99,64 @@ class QueryService:
                 raise HTTPException(404, "Conversation not found")
 
         effective_mode = plan.retrieval_strategy.value
-        retrieval_details = {}
-        if effective_mode == "graph":
-            raw_evidence = []
-        else:
-            raw_evidence, retrieval_details = retrieve(
-                db,
-                workspace_id,
-                question,
-                plan.top_k,
-                mode="vector" if effective_mode == "vector" else "hybrid",
-                document_ids=allowed_ids,
-                include_trace=True,
-            )
-        evidence = self._validate_vector_evidence(db, raw_evidence, workspace_id, user, allowed_ids)
 
-        raw_claims = []
-        if effective_mode in {"graph", "hybrid"} and allowed_ids:
-            try:
-                raw_claims = graph_search(
+        def retrieve_for_agent(channel: str, top_k: int) -> dict:
+            """Retrieve and ACL-validate evidence before returning it to graph state."""
+            raw_evidence = []
+            details = {}
+            raw_claims = []
+            if channel in {"vector", "hybrid"}:
+                raw_evidence, details = retrieve(
+                    db,
                     workspace_id,
-                    query_entities(question),
+                    question,
+                    top_k,
+                    mode="vector" if channel == "vector" else "hybrid",
                     document_ids=allowed_ids,
-                    depth=plan.graph_depth,
+                    include_trace=True,
                 )
-            except Exception:
-                # Graph is an optional retrieval channel; vector evidence remains usable.
-                raw_claims = []
-        graph_evidence, claims = self._validate_graph_evidence(
-            db, raw_claims, workspace_id, user, allowed_ids
-        )
-        evidence, graph_evidence = bound_evidence_context(evidence, graph_evidence)
+            if channel in {"graph", "hybrid"} and allowed_ids:
+                try:
+                    raw_claims = graph_search(
+                        workspace_id,
+                        query_entities(question),
+                        document_ids=allowed_ids,
+                        depth=plan.graph_depth,
+                    )
+                except Exception:
+                    # Graph is an optional channel; canonical vector evidence remains usable.
+                    raw_claims = []
+
+            validated_vector = self._validate_vector_evidence(
+                db, raw_evidence, workspace_id, user, allowed_ids
+            )
+            validated_graph, _ = self._validate_graph_evidence(
+                db, raw_claims, workspace_id, user, allowed_ids
+            )
+            bounded_vector, bounded_graph = bound_evidence_context(
+                validated_vector, validated_graph
+            )
+            return {
+                "vector_evidence": bounded_vector,
+                "graph_evidence": bounded_graph,
+                "retrieval_details": {
+                    "vector_candidates": details.get("vector_candidates", []),
+                    "lexical_candidates": details.get("lexical_candidates", []),
+                    "rrf_results": details.get("rrf_results", []),
+                },
+            }
+
+        workflow = run_retrieval_workflow(plan, retrieve_for_agent)
+        evidence = workflow.get("vector_evidence", [])
+        graph_evidence = workflow.get("graph_evidence", [])
         claims = graph_evidence
+        retrieval_details = workflow.get("retrieval_details", {})
+        evidence_assessment = workflow.get("evidence_assessment") or assess_evidence(
+            evidence, graph_evidence
+        )
 
         valid_labels = {f"S{i}" for i in range(1, len(evidence) + 1)}
         valid_labels.update(f"G{i}" for i in range(1, len(graph_evidence) + 1))
-        evidence_assessment = assess_evidence(evidence, graph_evidence)
         generated_answer = ""
         if evidence_assessment.sufficient:
             try:
@@ -246,12 +268,16 @@ class QueryService:
             },
             "execution_steps": [
                 "input_guardrail", "query_planner", "policy_gate",
-                "authorized_retrieval", "assess_evidence", "answer", "verify_output",
+                *[event["node"] for event in workflow.get("execution_events", [])],
+                "answer_generation" if evidence_assessment.sufficient else "answer_skipped",
+                "verify_output",
             ],
             "orchestration": {
                 "engine": "langgraph",
-                "graph": "query_preflight",
-                "nodes": ["input_guardrail", "query_planner", "policy_gate"],
+                "graphs": ["query_preflight", "query_retrieval"],
+                "retrieval_events": workflow.get("execution_events", []),
+                "retry_count": workflow.get("retry_count", 0),
+                "final_top_k": workflow.get("top_k", plan.top_k),
             },
             "latency_ms": round((time.perf_counter() - started) * 1000, 2),
         }
