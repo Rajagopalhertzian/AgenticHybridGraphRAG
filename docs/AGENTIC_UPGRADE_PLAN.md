@@ -120,3 +120,16 @@ This is a staged engineering plan, not a claim of production security certificat
 - Added bounded graph recursion configuration and unit tests for valid routing, invalid-input termination, action refusal, risk-signal propagation and planner limits.
 - No checkpoint persistence, LLM-based planner, autonomous tool execution or frontend activity stream is claimed in this phase; those remain later phases.
 - See [LangGraph orchestration design](LANGGRAPH_ORCHESTRATION.md).
+
+## Phase 7 — conditional retrieval and evidence evaluation graph
+
+**Implemented; CI verification pending.**
+
+- Added a request-scoped LangGraph retrieval graph with separate vector, hybrid and graph retrieval nodes.
+- The graph routes from the immutable QueryPlan strategy; unsupported/none strategy skips retrieval.
+- QueryService injects a server-side retrieval callback that performs workspace membership checks, document ACL filtering, canonical SQL evidence reconstruction and context bounding before evidence enters graph state.
+- Added an evidence evaluator node. Vector/hybrid retrieval can perform at most one bounded retry when no usable authorized evidence is found, increasing top_k up to 12. Graph-only retrieval is not repeated without a meaningful expansion.
+- Added aggregate execution events for retrieval node, evidence evaluator and retry; events contain counts and status, not question text or source excerpts.
+- Chat execution now consumes the retrieval graph output before generation and existing output/citation verification.
+- Added tests for vector routing/retry, hybrid routing, graph no-retry and none-strategy skip.
+- Graph state is request-scoped and ephemeral; checkpointing and durable event streaming remain future phases.
