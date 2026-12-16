@@ -140,9 +140,9 @@ class QueryService:
                 "vector_evidence": bounded_vector,
                 "graph_evidence": bounded_graph,
                 "retrieval_details": {
-                    "vector_candidates": details.get("vector_candidates", []),
-                    "lexical_candidates": details.get("lexical_candidates", []),
-                    "rrf_results": details.get("rrf_results", []),
+                    "vector_candidate_count": len(details.get("vector_candidates", [])),
+                    "lexical_candidate_count": len(details.get("lexical_candidates", [])),
+                    "rrf_result_count": len(details.get("rrf_results", [])),
                 },
             }
 
@@ -251,9 +251,9 @@ class QueryService:
             "document_filter": allowed_ids,
             "graph_depth": plan.graph_depth,
             # Traces expose aggregate diagnostics only, never user questions or source text.
-            "vector_candidate_count": len(retrieval_details.get("vector_candidates", [])),
-            "lexical_candidate_count": len(retrieval_details.get("lexical_candidates", [])),
-            "rrf_result_count": len(retrieval_details.get("rrf_results", [])),
+            "vector_candidate_count": retrieval_details.get("vector_candidate_count", 0),
+            "lexical_candidate_count": retrieval_details.get("lexical_candidate_count", 0),
+            "rrf_result_count": retrieval_details.get("rrf_result_count", 0),
             "graph_claim_count": len(graph_evidence),
             "final_context_sources": len(evidence) + len(graph_evidence),
             "estimated_context_tokens": context_chars // 4,
@@ -361,8 +361,8 @@ class QueryService:
                 "vector_evidence": vector_items,
                 "graph_evidence": graph_items,
                 "retrieval_details": {
-                    "vector_candidates": details.get("vector_candidates", []),
-                    "lexical_candidates": details.get("lexical_candidates", []),
+                    "vector_candidate_count": len(details.get("vector_candidates", [])),
+                    "lexical_candidate_count": len(details.get("lexical_candidates", [])),
                 },
             }
 
@@ -392,8 +392,8 @@ class QueryService:
                 "top_k": workflow.get("top_k", plan.top_k),
                 "graph_depth": plan.graph_depth,
                 "retry_count": workflow.get("retry_count", 0),
-                "vector_candidate_count": len(details.get("vector_candidates", [])),
-                "lexical_candidate_count": len(details.get("lexical_candidates", [])),
+                "vector_candidate_count": details.get("vector_candidate_count", 0),
+                "lexical_candidate_count": details.get("lexical_candidate_count", 0),
                 "authorized_document_count": len(allowed_ids),
                 "execution_events": workflow.get("execution_events", []),
                 "evidence_quality": evidence_assessment.reason_code,
