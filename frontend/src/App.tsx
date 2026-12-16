@@ -96,7 +96,7 @@ function AgentActivity({trace,citations}:{trace:any;citations:any[]}){
  const vectorCount=citations.filter((item:any)=>item.citation_type==="vector").length;
  const graphCount=citations.filter((item:any)=>item.citation_type==="graph").length;
  const labels:Record<string,string>={input_guardrail:"Input guardrail",query_planner:"Query planner",policy_gate:"Policy gate",vector_retrieval:"Vector retrieval",hybrid_retrieval:"Hybrid retrieval",graph_retrieval:"Graph retrieval",evidence_evaluator:"Evidence evaluation",retrieval_retry:"Bounded retrieval retry",answer_generation:"Answer generation",answer_skipped:"Answer generation skipped",verify_output:"Output verification",retrieval:"Retrieval"};
- const eventByNode=new Map(events.map((event:any)=>[event.node,event]));
+ let eventCursor=0;
  return <section className="agent-activity" aria-label="Agent execution activity">
   <div className="agent-activity-head"><div><span className="agent-eyebrow">AGENT EXECUTION</span><h3>Execution trace</h3></div><span className="agent-engine">{orchestration.engine||"orchestrator"}</span></div>
   <div className="agent-plan-grid">
@@ -112,7 +112,7 @@ function AgentActivity({trace,citations}:{trace:any;citations:any[]}){
   </div>
   <div className="agent-assessment"><div><span>Evidence assessment</span><strong className={assessment.sufficient?"agent-good":"agent-caution"}>{assessment.sufficient===true?"Sufficient":assessment.sufficient===false?"Insufficient":"Not reported"}</strong></div><small>{assessment.reason_code||"No assessment reason supplied"}</small></div>
   <ol className="agent-timeline">{steps.map((step:string,index:number)=>{
-   const event:any=eventByNode.get(step);
+   const event:any=events[eventCursor]?.node===step?events[eventCursor++]:undefined;
    const skipped=step==="answer_skipped"||event?.status==="skipped";
    const status=event?.status||(skipped?"skipped":"completed");
    const detail=event?.node==="retrieval_retry"?"Retry "+(event.attempt||"")+" · top-k "+(event.top_k??""):event?.node==="evidence_evaluator"?(event.evidence_count??0)+" evidence items · "+(event.sufficient?"sufficient":"insufficient"):event?.node?.endsWith("_retrieval")?(event.vector_evidence_count??0)+" vector · "+(event.graph_evidence_count??0)+" graph":event?.reason||"";
