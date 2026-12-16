@@ -62,3 +62,31 @@ def test_query_slot_fails_open_only_outside_production(monkeypatch):
     monkeypatch.setattr(settings, "environment", "test")
     with query_concurrency.query_concurrency_slot("test-user"):
         assert True
+
+
+
+def test_query_slot_renewal_extends_only_an_existing_lease():
+    redis = FakeRedis(acquired=1)
+
+    renewed = query_concurrency._renew_lease(
+        redis, "agentic-query-slots:user-1", "lease-token", 90_000
+    )
+
+    assert renewed is True
+    script, key_count, key, token, args = redis.calls[0]
+    assert "ZSCORE" in script
+    assert "ZADD" in script
+    assert key_count == 1
+    assert key == "agentic-query-slots:user-1"
+    assert token == "lease-token"
+    assert args == (90_000,)
+
+
+def test_query_slot_renewal_does_not_recreate_a_missing_lease():
+    redis = FakeRedis(acquired=0)
+
+    renewed = query_concurrency._renew_lease(
+        redis, "agentic-query-slots:user-1", "expired-token", 90_000
+    )
+
+    assert renewed is False
