@@ -175,6 +175,9 @@ def test_retrieve_evidence_returns_canonical_chunks_without_answer_generation(qu
     assert len(result["evidence"]) == 1
     assert result["evidence"][0]["document_id"] == public_doc.id
     assert result["evidence"][0]["text"] == "Canonical authorized source text."
+    assert result["trace"]["execution_events"][0]["node"] == "vector_retrieval"
+    assert result["trace"]["execution_events"][-1]["node"] == "evidence_evaluator"
+    assert result["trace"]["retry_count"] == 0
     assert "answer" not in result
 
 
