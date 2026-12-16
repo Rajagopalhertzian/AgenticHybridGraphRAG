@@ -282,18 +282,18 @@ class QueryService:
         request: ChatRequest,
     ) -> dict:
         """Return authorized canonical evidence without invoking the answer model."""
-        assessment = assess_user_input(request.question)
-        if not assessment.allowed:
-            raise HTTPException(400, {"code": assessment.reason_code, "message": "Invalid question."})
-        question = assessment.normalized_text
-        plan = build_query_plan(
-            question,
+        preflight = run_preflight(
+            request.question,
             requested_mode=request.retrieval_mode,
             requested_top_k=request.top_k,
             requested_graph_depth=request.graph_depth,
-            suspicious_instruction=assessment.suspicious_instruction,
         )
-        decision = authorize_plan(plan)
+        assessment = preflight["assessment"]
+        if not assessment.allowed:
+            raise HTTPException(400, {"code": assessment.reason_code, "message": "Invalid question."})
+        question = assessment.normalized_text
+        plan = preflight["plan"]
+        decision = preflight["decision"]
         if not decision.allowed:
             raise HTTPException(422, {"code": decision.reason_code, "message": decision.user_message})
 
