@@ -25,6 +25,6 @@ ragas==0.4.4
 
 prometheus-client==0.21.1
 mcp==1.28.1
-langchain-core==1.2.6
+langchain-core>=1.4.0,<2.0.0
 langchain-community==0.4.2
 langgraph==1.0.5
