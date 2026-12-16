@@ -156,3 +156,16 @@ This is a staged engineering plan, not a claim of production security certificat
 - Added tests for golden baseline, per-dimension metric calculation, malformed JSONL and empty datasets.
 - Evaluation is independent of Groq and live infrastructure.
 - Retrieval relevance, groundedness, citation correctness, answer quality and latency are not claimed by this routing-only slice; they require separate datasets and evaluation runs.
+
+
+## Phase 11 — Retrieval and evidence evaluation
+
+**Implemented; CI verification pending.**
+
+- Added an offline evaluator for recorded ranked retrieval outputs against independently reviewed relevant chunk IDs.
+- Reports macro Precision@K, Recall@K, MRR and nDCG@K overall and by vector, hybrid and graph retrieval channel.
+- Adds citation precision against valid answer evidence labels and citation coverage against independently required citation labels.
+- Added an eight-case functional JSONL fixture and regression tests for metric behavior, invalid K, malformed and empty datasets.
+- Added `scripts/evaluate_retrieval.py` and `docs/RETRIEVAL_EVALUATION.md`.
+- This phase does not execute live retrievers or claim production retrieval quality. The fixture is a functional baseline; production evaluation requires anonymized corpus queries and independent relevance judgments.
+- LLM-judged faithfulness, answer relevancy, context precision/recall and answer correctness remain a separate RAGAS runner requiring a reviewed reference dataset and explicitly configured evaluator model/embeddings. Latency and token cost must be measured on live runs.
