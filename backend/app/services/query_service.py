@@ -331,26 +331,47 @@ class QueryService:
             allowed_ids = list(dict.fromkeys(request.document_ids))
 
         mode = plan.retrieval_strategy.value
-        details = {}
-        raw_evidence = []
-        if mode != "graph":
-            raw_evidence, details = retrieve(
-                db, workspace_id, question, plan.top_k,
-                mode="vector" if mode == "vector" else "hybrid",
-                document_ids=allowed_ids, include_trace=True,
-            )
-        evidence = self._validate_vector_evidence(db, raw_evidence, workspace_id, user, allowed_ids)
-        raw_claims = []
-        if mode in {"graph", "hybrid"} and allowed_ids:
-            try:
-                raw_claims = graph_search(
-                    workspace_id, query_entities(question),
-                    document_ids=allowed_ids, depth=plan.graph_depth,
+
+        def retrieve_for_agent(channel: str, top_k: int) -> dict:
+            raw_evidence = []
+            details = {}
+            raw_claims = []
+            if channel in {"vector", "hybrid"}:
+                raw_evidence, details = retrieve(
+                    db, workspace_id, question, top_k,
+                    mode="vector" if channel == "vector" else "hybrid",
+                    document_ids=allowed_ids, include_trace=True,
                 )
-            except Exception:
-                raw_claims = []
-        graph_evidence, _ = self._validate_graph_evidence(
-            db, raw_claims, workspace_id, user, allowed_ids
+            if channel in {"graph", "hybrid"} and allowed_ids:
+                try:
+                    raw_claims = graph_search(
+                        workspace_id, query_entities(question),
+                        document_ids=allowed_ids, depth=plan.graph_depth,
+                    )
+                except Exception:
+                    raw_claims = []
+            vector_items = self._validate_vector_evidence(
+                db, raw_evidence, workspace_id, user, allowed_ids
+            )
+            graph_items, _ = self._validate_graph_evidence(
+                db, raw_claims, workspace_id, user, allowed_ids
+            )
+            vector_items, graph_items = bound_evidence_context(vector_items, graph_items)
+            return {
+                "vector_evidence": vector_items,
+                "graph_evidence": graph_items,
+                "retrieval_details": {
+                    "vector_candidates": details.get("vector_candidates", []),
+                    "lexical_candidates": details.get("lexical_candidates", []),
+                },
+            }
+
+        workflow = run_retrieval_workflow(plan, retrieve_for_agent)
+        evidence = workflow.get("vector_evidence", [])
+        graph_evidence = workflow.get("graph_evidence", [])
+        details = workflow.get("retrieval_details", {})
+        evidence_assessment = workflow.get("evidence_assessment") or assess_evidence(
+            evidence, graph_evidence
         )
 
         db.add(AuditEvent(
@@ -368,11 +389,14 @@ class QueryService:
             "evidence": [{**item, "text": item["text"][:2000]} for item in evidence[:12]],
             "graph_evidence": graph_evidence[:12],
             "trace": {
-                "top_k": plan.top_k,
+                "top_k": workflow.get("top_k", plan.top_k),
                 "graph_depth": plan.graph_depth,
+                "retry_count": workflow.get("retry_count", 0),
                 "vector_candidate_count": len(details.get("vector_candidates", [])),
                 "lexical_candidate_count": len(details.get("lexical_candidates", [])),
                 "authorized_document_count": len(allowed_ids),
+                "execution_events": workflow.get("execution_events", []),
+                "evidence_quality": evidence_assessment.reason_code,
             },
         }
 
