@@ -71,7 +71,7 @@ Status: implemented and verified by successful CI.
 Status: in progress; automated hardening and cross-protocol regression coverage are implemented. The deployment smoke-check script is added; a live deployment check is still required.
 
 Completed and CI-verified:
-- Add a Redis-backed per-user concurrency lease around model-backed QueryService execution. The lease is shared across REST and MCP workers, expires after the configured safety window, and returns 429 when the user's slots are full. Production fails closed if Redis cannot enforce the budget. Defaults: 3 concurrent queries per user and a 300-second lease.
+- Add a Redis-backed per-user concurrency lease around model-backed QueryService execution. The lease is shared across REST and MCP workers, renews while the request is active, expires after the configured safety window if a worker dies, and returns 429 when the user's slots are full. Production fails closed if Redis cannot enforce the budget. Defaults: 3 concurrent queries per user and a 300-second renewable lease.
 - Reduce retrieval traces to aggregate candidate counts and evidence-quality metadata; raw vector/lexical candidates and graph excerpts are no longer copied into the trace.
 - Add restricted-document regression coverage for evidence retrieval and chat generation, and verify traces do not contain the question or canonical source excerpt.
 - Add provider timeout and throttling failure tests; both are normalized to the safe provider-unavailable response.
@@ -89,7 +89,7 @@ Completed in the initial hardening pass:
 Remaining before Phase 5 acceptance:
 - Run `python scripts/smoke_check.py --base-url <deployment-url>` against a live deployment with its configured PostgreSQL, Redis, Qdrant and Neo4j services; verify the deployment's Groq credentials by completing an authenticated, evidence-backed chat request.
 - Run and review the new MCP adapter regression test covering restricted-document metadata, excerpts, retrieval and answer generation; shared QueryService ACL tests remain the canonical policy tests.
-- Review and, if necessary, adjust the 300-second concurrency lease against the deployment's maximum request duration and worker lifecycle. The lease currently expires rather than being renewed.
+- Validate lease heartbeat behavior under a live multi-worker deployment and confirm the configured Redis timeout/worker shutdown behavior.
 
 
 CI uses Node.js 24-compatible GitHub Actions releases (`checkout@v5`, `setup-node@v6`, `setup-python@v6`) to avoid the Node.js 20 runtime deprecation warnings.
@@ -133,3 +133,14 @@ This is a staged engineering plan, not a claim of production security certificat
 - Chat execution and MCP evidence retrieval now consume the same retrieval graph output; MCP still returns evidence only and never invokes answer generation.
 - Added tests for vector routing/retry, hybrid routing, graph no-retry and none-strategy skip.
 - Graph state is request-scoped and ephemeral; checkpointing and durable event streaming remain future phases.
+
+
+## Phase 9 — Production reliability
+
+**Implemented; CI verification pending.**
+
+- Renew the Redis-backed per-user query concurrency lease while a request is active. Renewal uses Redis server time and only extends an existing lease; a missing lease is never recreated. If a worker exits or crashes, the lease expires naturally.
+- Keep the same distributed slot budget for REST and MCP because both execute through QueryService.
+- Improve deployment smoke-check diagnostics: distinguish timeouts, connection failures, invalid JSON and HTTP failures while never printing response bodies, environment values or exception messages.
+- Add regression tests for lease renewal and safe smoke-check failure categories.
+- Live multi-worker heartbeat and deployment smoke checks remain deployment acceptance tasks; CI tests do not substitute for those checks.
