@@ -1,0 +1,8 @@
+{"id":"hybrid-001","channel":"hybrid","relevant_chunk_ids":["c1","c3"],"retrieved_chunk_ids":["c1","c2","c3","c4"],"required_citation_labels":["S1","S3"],"answer_citation_labels":["S1","S3"],"valid_citation_labels":["S1","S2","S3","S4"]}
+{"id":"hybrid-002","channel":"hybrid","relevant_chunk_ids":["c5"],"retrieved_chunk_ids":["c6","c5","c7"],"required_citation_labels":["S2"],"answer_citation_labels":["S2","S9"],"valid_citation_labels":["S1","S2","S3"]}
+{"id":"vector-001","channel":"vector","relevant_chunk_ids":["v1","v2"],"retrieved_chunk_ids":["v1","v2","v3"],"required_citation_labels":["S1"],"answer_citation_labels":["S1"],"valid_citation_labels":["S1","S2","S3"]}
+{"id":"vector-002","channel":"vector","relevant_chunk_ids":["v4"],"retrieved_chunk_ids":["v5","v6"],"required_citation_labels":["S3"],"answer_citation_labels":["S2"],"valid_citation_labels":["S1","S2","S3"]}
+{"id":"graph-001","channel":"graph","relevant_chunk_ids":["g1","g3"],"retrieved_chunk_ids":["g1","g2","g3"],"required_citation_labels":["G1","G2"],"answer_citation_labels":["G1","G2"],"valid_citation_labels":["G1","G2","G3"]}
+{"id":"graph-002","channel":"graph","relevant_chunk_ids":["g4"],"retrieved_chunk_ids":["g5","g4"],"required_citation_labels":["G2"],"answer_citation_labels":["G2"],"valid_citation_labels":["G1","G2"]}
+{"id":"hybrid-003","channel":"hybrid","relevant_chunk_ids":["c8","c9"],"retrieved_chunk_ids":["c9","c8","c10"],"required_citation_labels":["S1","G1"],"answer_citation_labels":["S1"],"valid_citation_labels":["S1","G1"]}
+{"id":"vector-003","channel":"vector","relevant_chunk_ids":["v7"],"retrieved_chunk_ids":["v8","v9","v7"],"required_citation_labels":["S3"],"answer_citation_labels":["S3"],"valid_citation_labels":["S1","S2","S3"]}
