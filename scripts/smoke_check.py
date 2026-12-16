@@ -41,8 +41,14 @@ def check(base_url: str, path: str) -> tuple[bool, str]:
             except (ValueError, AttributeError):
                 pass
         return False, f"HTTP {exc.code}"
-    except (URLError, TimeoutError, ValueError, OSError):
-        return False, "request failed or returned invalid JSON"
+    except TimeoutError:
+        return False, "request timed out"
+    except URLError:
+        return False, "connection failed (URLError)"
+    except ValueError:
+        return False, "invalid JSON response"
+    except OSError:
+        return False, "network or I/O failure (OSError)"
 
 
 def main() -> int:
