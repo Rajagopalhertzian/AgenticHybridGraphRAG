@@ -6,10 +6,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agentic.input_policy import assess_user_input
+from app.agentic.orchestration import run_preflight
 from app.agentic.output import assess_evidence, bound_evidence_context, verify_generated_answer
-from app.agentic.planner import build_query_plan
-from app.agentic.policy import authorize_plan
 from app.core.security import require_document_access
 from app.models.entities import (
     AuditEvent, Chunk, Conversation, Document, Message, User, Workspace,
@@ -51,7 +49,13 @@ class QueryService:
         persist_conversation: bool = True,
     ) -> ChatResponse:
         started = time.perf_counter()
-        assessment = assess_user_input(request.question)
+        preflight = run_preflight(
+            request.question,
+            requested_mode=request.retrieval_mode,
+            requested_top_k=request.top_k,
+            requested_graph_depth=request.graph_depth,
+        )
+        assessment = preflight["assessment"]
         if not assessment.allowed:
             raise HTTPException(
                 400,
@@ -62,14 +66,8 @@ class QueryService:
             )
 
         question = assessment.normalized_text
-        plan = build_query_plan(
-            question,
-            requested_mode=request.retrieval_mode,
-            requested_top_k=request.top_k,
-            requested_graph_depth=request.graph_depth,
-            suspicious_instruction=assessment.suspicious_instruction,
-        )
-        decision = authorize_plan(plan)
+        plan = preflight["plan"]
+        decision = preflight["decision"]
         if not decision.allowed:
             raise HTTPException(
                 422,
@@ -246,7 +244,15 @@ class QueryService:
                 "referenced_labels": answer_verification.referenced_labels,
                 "evidence_quality": answer_verification.evidence_quality,
             },
-            "execution_steps": ["classify", "plan", "retrieve", "assess_evidence", "answer", "verify_output"],
+            "execution_steps": [
+                "input_guardrail", "query_planner", "policy_gate",
+                "authorized_retrieval", "assess_evidence", "answer", "verify_output",
+            ],
+            "orchestration": {
+                "engine": "langgraph",
+                "graph": "query_preflight",
+                "nodes": ["input_guardrail", "query_planner", "policy_gate"],
+            },
             "latency_ms": round((time.perf_counter() - started) * 1000, 2),
         }
         strategy = (
