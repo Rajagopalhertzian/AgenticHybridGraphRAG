@@ -75,6 +75,7 @@ def test_query_slot_renewal_extends_only_an_existing_lease():
     assert renewed is True
     script, key_count, key, token, args = redis.calls[0]
     assert "ZSCORE" in script
+    assert "expires_at" in script
     assert "ZADD" in script
     assert key_count == 1
     assert key == "agentic-query-slots:user-1"
