@@ -137,10 +137,22 @@ This is a staged engineering plan, not a claim of production security certificat
 
 ## Phase 9 — Production reliability
 
-**Implemented; CI verification pending.**
+**Implemented; CI verified in workflow run #140.**
 
 - Renew the Redis-backed per-user query concurrency lease while a request is active. Renewal uses Redis server time and only extends an existing lease; a missing lease is never recreated. If a worker exits or crashes, the lease expires naturally.
 - Keep the same distributed slot budget for REST and MCP because both execute through QueryService.
 - Improve deployment smoke-check diagnostics: distinguish timeouts, connection failures, invalid JSON and HTTP failures while never printing response bodies, environment values or exception messages.
 - Add regression tests for lease renewal and safe smoke-check failure categories.
 - Live multi-worker heartbeat and deployment smoke checks remain deployment acceptance tasks; CI tests do not substitute for those checks.
+
+
+## Phase 10 — Agentic evaluation framework
+
+**Routing evaluation implemented; CI verified in workflow run #140.**
+
+- Added a version-controlled 13-case JSONL golden dataset covering document Q&A, summaries, comparisons, graph relationship/path questions, unsupported tool/secret requests, suspicious instruction markers and explicit retrieval-mode overrides.
+- Added deterministic evaluator for intent, retrieval strategy, risk and exact-match accuracy.
+- Added CLI report generation at `artifacts/agentic-routing-evaluation.json`; non-zero exit on exact-match failures.
+- Added tests for golden baseline, per-dimension metric calculation, malformed JSONL and empty datasets.
+- Evaluation is independent of Groq and live infrastructure.
+- Retrieval relevance, groundedness, citation correctness, answer quality and latency are not claimed by this routing-only slice; they require separate datasets and evaluation runs.
