@@ -1,0 +1,50 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from app.agentic.retrieval_evaluation import evaluate_retrieval_dataset
+
+
+def test_golden_retrieval_dataset_metrics_are_reproducible():
+    dataset = Path(__file__).resolve().parents[1] / "evaluation" / "golden_retrieval.jsonl"
+    report = evaluate_retrieval_dataset(dataset, k=5)
+
+    assert report["total_cases"] == 8
+    assert set(report["by_channel"]) == {"graph", "hybrid", "vector"}
+    assert report["metrics"]["recall_at_5"] > 0
+    assert report["metrics"]["ndcg_at_5"] > 0
+    assert report["metrics"]["citation_precision"] < 1
+    assert report["metrics"]["citation_coverage"] < 1
+    assert report["results"][1]["invalid_citation_labels"] == ["S9"]
+
+
+def test_ranking_metrics_reward_relevant_chunks_at_top():
+    dataset = Path(__file__).resolve().parents[1] / "evaluation" / "golden_retrieval.jsonl"
+    report = evaluate_retrieval_dataset(dataset, k=3)
+    by_id = {item["id"]: item for item in report["results"]}
+
+    assert by_id["vector-001"]["metrics"]["mrr"] == 1.0
+    assert by_id["vector-001"]["metrics"]["recall_at_3"] == 1.0
+    assert by_id["vector-002"]["metrics"]["mrr"] == 0.0
+
+
+def test_retrieval_evaluator_validates_k(tmp_path):
+    dataset = tmp_path / "cases.jsonl"
+    dataset.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="k must be"):
+        evaluate_retrieval_dataset(dataset, k=0)
+
+
+def test_retrieval_evaluator_rejects_malformed_dataset(tmp_path):
+    dataset = tmp_path / "bad.jsonl"
+    dataset.write_text(json.dumps({"id": "missing-fields"}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Missing required fields"):
+        evaluate_retrieval_dataset(dataset)
+
+
+def test_retrieval_evaluator_rejects_empty_dataset(tmp_path):
+    dataset = tmp_path / "empty.jsonl"
+    dataset.write_text("\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="contains no cases"):
+        evaluate_retrieval_dataset(dataset)
