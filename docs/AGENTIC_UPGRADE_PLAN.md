@@ -108,3 +108,15 @@ CI uses Node.js 24-compatible GitHub Actions releases (`checkout@v5`, `setup-nod
 ## Implementation notes
 
 This is a staged engineering plan, not a claim of production security certification. Prompt-injection classifiers are defense-in-depth signals only. Authorization must remain deterministic and server-side.
+
+## Phase 6 — LangGraph orchestration foundation
+
+**Implemented; CI verification pending.**
+
+- Added pinned `langgraph==1.0.5`.
+- Added request-scoped `query_preflight` StateGraph with input guardrail, conditional invalid-input termination, deterministic query planning and policy gate.
+- Routed both chat execution and MCP evidence retrieval through the same preflight graph.
+- Kept QueryService as the canonical workspace/document authorization, retrieval, evidence validation, generation and persistence boundary.
+- Added bounded graph recursion configuration and unit tests for valid routing, invalid-input termination, action refusal, risk-signal propagation and planner limits.
+- No checkpoint persistence, LLM-based planner, autonomous tool execution or frontend activity stream is claimed in this phase; those remain later phases.
+- See [LangGraph orchestration design](LANGGRAPH_ORCHESTRATION.md).
