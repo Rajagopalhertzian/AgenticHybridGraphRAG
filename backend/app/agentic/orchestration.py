@@ -159,7 +159,8 @@ def _route_after_assessment(state: RetrievalWorkflowState) -> str:
     assessment = state["evidence_assessment"]
     if assessment.sufficient:
         return "complete"
-    if state.get("retry_count", 0) < 1 and state.get("top_k", 6) < 12:
+    strategy = state["plan"].retrieval_strategy.value
+    if strategy in {"vector", "hybrid"} and state.get("retry_count", 0) < 1 and state.get("top_k", 6) < 12:
         return "retry"
     return "complete"
 
