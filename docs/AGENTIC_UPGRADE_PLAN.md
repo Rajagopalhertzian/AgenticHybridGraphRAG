@@ -130,6 +130,6 @@ This is a staged engineering plan, not a claim of production security certificat
 - QueryService injects a server-side retrieval callback that performs workspace membership checks, document ACL filtering, canonical SQL evidence reconstruction and context bounding before evidence enters graph state.
 - Added an evidence evaluator node. Vector/hybrid retrieval can perform at most one bounded retry when no usable authorized evidence is found, increasing top_k up to 12. Graph-only retrieval is not repeated without a meaningful expansion.
 - Added aggregate execution events for retrieval node, evidence evaluator and retry; events contain counts and status, not question text or source excerpts.
-- Chat execution now consumes the retrieval graph output before generation and existing output/citation verification.
+- Chat execution and MCP evidence retrieval now consume the same retrieval graph output; MCP still returns evidence only and never invokes answer generation.
 - Added tests for vector routing/retry, hybrid routing, graph no-retry and none-strategy skip.
 - Graph state is request-scoped and ephemeral; checkpointing and durable event streaming remain future phases.
