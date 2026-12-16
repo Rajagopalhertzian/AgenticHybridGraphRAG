@@ -189,6 +189,7 @@ def _build_retrieval_graph():
     graph.add_node("prepare_retry", _prepare_retry)
     graph.add_node("finish_empty", lambda state: {
         "vector_evidence": [], "graph_evidence": [], "retrieval_details": {},
+        "evidence_assessment": None,
         "execution_events": state.get("execution_events", []) + [{
             "node": "retrieval", "status": "skipped", "reason": "strategy_none"
         }],
