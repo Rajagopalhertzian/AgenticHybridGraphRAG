@@ -1,6 +1,11 @@
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 from urllib.error import URLError
 
-import scripts.smoke_check as smoke_check
+_smoke_path = Path(__file__).resolve().parents[2] / "scripts" / "smoke_check.py"
+_spec = spec_from_file_location("smoke_check", _smoke_path)
+smoke_check = module_from_spec(_spec)
+_spec.loader.exec_module(smoke_check)
 
 
 def test_smoke_check_reports_timeout_without_exposing_details(monkeypatch):
