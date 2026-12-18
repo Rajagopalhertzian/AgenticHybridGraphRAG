@@ -23,6 +23,7 @@ export default function App(){
  const [datasetName,setDatasetName]=useState("Knowledge Evaluation Set");const [caseQuestion,setCaseQuestion]=useState("");
  const [caseAnswer,setCaseAnswer]=useState("");const [caseChunkIds,setCaseChunkIds]=useState("");const [caseEntities,setCaseEntities]=useState("");const [caseRelations,setCaseRelations]=useState("");const [runs,setRuns]=useState<any[]>([]);const [runDetail,setRunDetail]=useState<any>(null);const [compareA,setCompareA]=useState("");const [compareB,setCompareB]=useState("");const [comparison,setComparison]=useState<any>(null);
  const [datasetFile,setDatasetFile]=useState<File|null>(null);const [graphDepth,setGraphDepth]=useState(2);const [graphDocumentId,setGraphDocumentId]=useState("");const [graphNodes,setGraphNodes]=useState<Node[]>([]);const [graphEdges,setGraphEdges]=useState<Edge[]>([]);const [graphQuery,setGraphQuery]=useState("");
+ const [feedbackSummary,setFeedbackSummary]=useState<any>(null);const [feedbackDays,setFeedbackDays]=useState(30);const [feedbackLoading,setFeedbackLoading]=useState(false);
  const [auditEvents,setAuditEvents]=useState<any[]>([]);const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(false);const [error,setError]=useState("");const [notice,setNotice]=useState("");
  const api=useCallback(async(path:string,options:RequestInit={})=>{
    const isForm=options.body instanceof FormData;
