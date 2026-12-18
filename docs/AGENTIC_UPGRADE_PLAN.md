@@ -181,3 +181,17 @@ This is a staged engineering plan, not a claim of production security certificat
 - Added a small synthetic functional fixture, schema/duplicate/malformed-data tests, CLI and report output under `artifacts/ragas-evaluation.json`.
 - API calls require explicit `--run` and `OPENAI_API_KEY`; CI tests schema only and do not incur model or embedding charges.
 - This fixture is not a product benchmark. Use independently reviewed, anonymized recorded outputs for quality conclusions. Scores are LLM judgments and should be compared only with fixed datasets, evaluator configuration and metric versions.
+
+
+## Phase 13 — Live retrieval and answer evaluation capture
+
+**Implemented; CI verification pending.**
+
+- Added an opt-in capture utility that sends reviewed evaluation questions to the authenticated REST chat endpoint for a selected workspace.
+- Capture requests use the same canonical QueryService, server-derived user identity, workspace membership checks and document ACL validation as ordinary chat.
+- Converts returned answer and citation quotes into the Phase 12 RAGAS JSONL schema; repeated quotes are deduplicated and cases without cited context are rejected.
+- Input requires unique IDs, question, independently reviewed reference, bounded retrieval mode/top_k and optional explicit document filter.
+- Authentication token is read only from environment; no token is written to dataset/report output. Errors avoid printing response bodies or credentials.
+- Output is local and may contain confidential source excerpts; docs instruct users to review/anonymize and not commit captured corpora by default.
+- Added transformation tests and `docs/LIVE_EVALUATION_CAPTURE.md`.
+- Capture performs live chat requests that may persist conversation and audit records. The capture and RAGAS scoring stages are separate; external evaluator API usage remains opt-in via Phase 12 `--run`.
