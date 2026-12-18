@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.agentic.orchestration import run_preflight, run_retrieval_workflow
 from app.agentic.output import assess_evidence, bound_evidence_context, verify_generated_answer
 from app.core.security import require_document_access
+from app.core.observability import record_query_metrics
 from app.models.entities import (
     AuditEvent, Chunk, Conversation, Document, Message, User, Workspace,
     WorkspaceMember,
@@ -33,11 +34,30 @@ class QueryService:
     ) -> ChatResponse:
         from app.services.query_concurrency import query_concurrency_slot
 
-        with query_concurrency_slot(user.id):
-            return self._execute_with_slot(
-                db, workspace_id=workspace_id, user=user, request=request,
-                persist_conversation=persist_conversation,
+        started = time.perf_counter()
+        try:
+            with query_concurrency_slot(user.id):
+                response = self._execute_with_slot(
+                    db, workspace_id=workspace_id, user=user, request=request,
+                    persist_conversation=persist_conversation,
+                )
+        except Exception:
+            record_query_metrics(
+                mode=request.retrieval_mode, outcome="error",
+                latency_seconds=time.perf_counter() - started,
             )
+            raise
+        trace = response.retrieval_trace or {}
+        record_query_metrics(
+            mode=trace.get("mode", request.retrieval_mode),
+            outcome="success",
+            latency_seconds=time.perf_counter() - started,
+            sources=len(response.citations),
+            context_tokens=trace.get("estimated_context_tokens", 0),
+            answer_tokens=len(response.answer or "") // 4,
+            quality=response.evidence_quality,
+        )
+        return response
 
     def _execute_with_slot(
         self,
