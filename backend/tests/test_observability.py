@@ -63,3 +63,19 @@ def test_authenticated_requests_enforce_per_user_budget(monkeypatch):
     response = asyncio.run(observability.rate_limit_middleware(request, next_handler))
     assert response.status_code == 429
     assert called is False
+
+
+def test_query_metrics_use_bounded_labels_and_record_aggregate_values():
+    import app.core.observability as observability
+
+    before = observability.QUERY_REQUESTS.labels("other", "success")._value.get()
+    observability.record_query_metrics(
+        mode="tenant-secret-id", outcome="success", latency_seconds=0.25,
+        sources=3, context_tokens=120, answer_tokens=42, quality="user-specific-value",
+    )
+    assert observability.QUERY_REQUESTS.labels("other", "success")._value.get() == before + 1
+    exposition = observability.metrics_response().body.decode()
+    assert 'mode="other",outcome="success"' in exposition
+    assert "tenant-secret-id" not in exposition
+    assert "user-specific-value" not in exposition
+    assert 'mode="other",quality="unknown"' in exposition
