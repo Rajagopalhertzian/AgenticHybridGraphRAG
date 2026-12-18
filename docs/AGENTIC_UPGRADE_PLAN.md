@@ -169,3 +169,15 @@ This is a staged engineering plan, not a claim of production security certificat
 - Added `scripts/evaluate_retrieval.py` and `docs/RETRIEVAL_EVALUATION.md`.
 - This phase does not execute live retrievers or claim production retrieval quality. The fixture is a functional baseline; production evaluation requires anonymized corpus queries and independent relevance judgments.
 - LLM-judged faithfulness, answer relevancy, context precision/recall and answer correctness remain a separate RAGAS runner requiring a reviewed reference dataset and explicitly configured evaluator model/embeddings. Latency and token cost must be measured on live runs.
+
+
+## Phase 12 — RAGAS model-judged evaluation
+
+**Implemented; CI verification pending.**
+
+- Added validated JSONL loader for reviewed evaluation rows: unique case ID, question, application response, retrieved context excerpts and reference answer.
+- Added an opt-in RAGAS 0.4.4 runner using collections metrics: Faithfulness, Answer Relevancy, Context Precision, Context Recall, Answer Correctness and Noise Sensitivity.
+- Uses configured OpenAI evaluator model plus `text-embedding-3-small`; evaluator calls have a 45-second timeout and automatic retries disabled.
+- Added a small synthetic functional fixture, schema/duplicate/malformed-data tests, CLI and report output under `artifacts/ragas-evaluation.json`.
+- API calls require explicit `--run` and `OPENAI_API_KEY`; CI tests schema only and do not incur model or embedding charges.
+- This fixture is not a product benchmark. Use independently reviewed, anonymized recorded outputs for quality conclusions. Scores are LLM judgments and should be compared only with fixed datasets, evaluator configuration and metric versions.
