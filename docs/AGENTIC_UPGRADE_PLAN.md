@@ -111,7 +111,7 @@ This is a staged engineering plan, not a claim of production security certificat
 
 ## Phase 6 — LangGraph orchestration foundation
 
-**Implemented; CI verification pending.**
+**Implemented and CI verified.**
 
 - Added pinned `langgraph==1.0.5`.
 - Added request-scoped `query_preflight` StateGraph with input guardrail, conditional invalid-input termination, deterministic query planning and policy gate.
@@ -208,3 +208,14 @@ This is a staged engineering plan, not a claim of production security certificat
 - Added unit tests for count math, empty windows and unknown rating handling.
 - Documented endpoint and interpretation in `docs/FEEDBACK_ANALYTICS.md`.
 - This is a descriptive human feedback signal; it does not replace independently labeled retrieval/answer evaluation.
+
+
+## Phase 15 — Feedback analytics UI
+
+**Implemented; CI verification pending.**
+
+- Added a Feedback analytics workspace navigation view consuming the authenticated Phase 14 aggregate summary API.
+- Provides selectable 7/30/90-day reporting windows, total/helpful/not-helpful counts, helpful rate and a daily activity bar visualization.
+- The UI displays aggregate data only and does not surface individual feedback identities or free-text reasons.
+- Empty-window state is handled explicitly; loading and API errors use the existing app feedback patterns.
+- Added responsive dashboard styling.
