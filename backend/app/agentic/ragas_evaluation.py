@@ -67,7 +67,7 @@ async def evaluate_ragas_dataset(
         "answer_relevancy": AnswerRelevancy(llm=judge, embeddings=embeddings),
         "context_precision": ContextPrecision(llm=judge),
         "context_recall": ContextRecall(llm=judge),
-        "answer_correctness": AnswerCorrectness(llm=judge),
+        "answer_correctness": AnswerCorrectness(llm=judge, embeddings=embeddings),
         "noise_sensitivity": NoiseSensitivity(llm=judge),
     }
 
