@@ -19,3 +19,8 @@ curl.exe -H "Authorization: Bearer %AGENTIC_RAG_ACCESS_TOKEN%" "http://localhost
 ```
 
 Interpretation: helpful_rate is helpful ratings divided by all recognized ratings in the selected window. This is a descriptive signal, not a direct answer-quality metric; combine it with reviewed golden datasets and RAGAS scores. Daily aggregates omit dates with no ratings.
+
+
+## Frontend dashboard (Phase 15)
+
+Open **Feedback analytics** from the workspace navigation. Select a 7-, 30-, or 90-day window to refresh the aggregate summary. The dashboard displays total ratings, helpful and not-helpful counts, helpful rate, and daily rating activity. It shows no individual identities or free-text feedback reasons. An empty reporting window is expected when no ratings were submitted.
