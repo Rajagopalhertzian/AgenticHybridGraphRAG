@@ -195,3 +195,16 @@ This is a staged engineering plan, not a claim of production security certificat
 - Output is local and may contain confidential source excerpts; docs instruct users to review/anonymize and not commit captured corpora by default.
 - Added transformation tests and `docs/LIVE_EVALUATION_CAPTURE.md`.
 - Capture performs live chat requests that may persist conversation and audit records. The capture and RAGAS scoring stages are separate; external evaluator API usage remains opt-in via Phase 12 `--run`.
+
+
+## Phase 14 — Workspace feedback analytics
+
+**Implemented; CI verification pending.**
+
+- Added authenticated workspace-level aggregate feedback endpoint for existing helpful/not-helpful response ratings.
+- Reports overall counts, helpful-rate and daily aggregate trend within a bounded 1–90 day window.
+- Enforces workspace membership; returns 404 for non-members.
+- Does not expose individual user/message identifiers or free-text feedback reasons.
+- Added unit tests for count math, empty windows and unknown rating handling.
+- Documented endpoint and interpretation in `docs/FEEDBACK_ANALYTICS.md`.
+- This is a descriptive human feedback signal; it does not replace independently labeled retrieval/answer evaluation.
