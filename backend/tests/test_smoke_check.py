@@ -50,3 +50,33 @@ def test_smoke_check_distinguishes_invalid_json(monkeypatch):
 
     assert ok is False
     assert detail == "invalid JSON response"
+
+
+def test_authenticated_smoke_check_never_returns_token(monkeypatch):
+    class Response:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def read(self): return b'{"id":"user-123","email":"user@example.com"}'
+    captured = {}
+    def accepted(request, timeout):
+        captured["authorization"] = request.get_header("Authorization")
+        return Response()
+    monkeypatch.setattr(smoke_check, "urlopen", accepted)
+    ok, detail = smoke_check.check_authenticated("https://example.invalid", "secret-token")
+    assert ok is True
+    assert detail == "application token accepted"
+    assert captured["authorization"] == "Bearer secret-token"
+    assert "secret-token" not in detail
+
+
+def test_authenticated_smoke_check_redacts_rejected_response(monkeypatch):
+    import io
+    from urllib.error import HTTPError
+    def rejected(*args, **kwargs):
+        raise HTTPError("https://example.invalid", 401, "Unauthorized", {}, io.BytesIO(b'{"detail":"secret"}'))
+    monkeypatch.setattr(smoke_check, "urlopen", rejected)
+    ok, detail = smoke_check.check_authenticated("https://example.invalid", "bad-token")
+    assert ok is False
+    assert detail == "authentication rejected (HTTP 401)"
+    assert "secret" not in detail
