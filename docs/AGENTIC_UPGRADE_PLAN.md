@@ -199,7 +199,7 @@ This is a staged engineering plan, not a claim of production security certificat
 
 ## Phase 14 — Workspace feedback analytics
 
-**Implemented; CI verification pending.**
+**Implemented and CI verified.**
 
 - Added authenticated workspace-level aggregate feedback endpoint for existing helpful/not-helpful response ratings.
 - Reports overall counts, helpful-rate and daily aggregate trend within a bounded 1–90 day window.
@@ -219,3 +219,15 @@ This is a staged engineering plan, not a claim of production security certificat
 - The UI displays aggregate data only and does not surface individual feedback identities or free-text reasons.
 - Empty-window state is handled explicitly; loading and API errors use the existing app feedback patterns.
 - Added responsive dashboard styling.
+
+
+## Phase 16 — Operational observability
+
+**Implemented; CI verification pending.**
+
+- Extended the existing Prometheus instrumentation with canonical query counts, success/error outcomes, query latency, evidence-source counts, estimated context/answer token volumes and evidence-quality counters.
+- Instrumented the shared QueryService boundary so REST and MCP query calls use the same metrics path.
+- Restricts metric labels to bounded retrieval modes, outcomes and evidence-quality categories; excludes tenant/user/document IDs, questions, source text and arbitrary exception values.
+- Added tests for bounded labels and aggregate metric recording.
+- Documented scraping, health checks, alerting considerations, token-estimation limitations and multi-process caveats in `docs/OPERATIONAL_OBSERVABILITY.md`.
+- Dollar cost is intentionally not reported because verified provider usage and pricing data are not currently exposed by the generation path.
