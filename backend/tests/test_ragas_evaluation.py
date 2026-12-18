@@ -1,0 +1,42 @@
+import json
+
+import pytest
+
+from app.agentic.ragas_evaluation import load_ragas_dataset
+
+
+def test_load_curated_dataset():
+    from pathlib import Path
+
+    dataset = Path(__file__).resolve().parents[1] / "evaluation" / "golden_ragas.jsonl"
+    rows = load_ragas_dataset(dataset)
+    assert len(rows) == 3
+    assert all(set(row) == {"id", "user_input", "response", "retrieved_contexts", "reference"} for row in rows)
+
+
+@pytest.mark.parametrize("row, message", [
+    ({"id": "x", "user_input": "Q", "response": "A", "retrieved_contexts": [], "reference": "R"},
+     "retrieved_contexts must not be empty"),
+    ({"id": "x", "user_input": "Q", "response": "A", "retrieved_contexts": ["ctx"]},
+     "Missing required fields"),
+])
+def test_dataset_rejects_invalid_rows(tmp_path, row, message):
+    path = tmp_path / "invalid.jsonl"
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        load_ragas_dataset(path)
+
+
+def test_dataset_rejects_duplicate_ids(tmp_path):
+    row = {"id": "x", "user_input": "Q", "response": "A", "retrieved_contexts": ["ctx"], "reference": "R"}
+    path = tmp_path / "duplicate.jsonl"
+    path.write_text(json.dumps(row) + "\n" + json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unique"):
+        load_ragas_dataset(path)
+
+
+def test_dataset_rejects_malformed_json(tmp_path):
+    path = tmp_path / "malformed.jsonl"
+    path.write_text("{oops}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid JSONL"):
+        load_ragas_dataset(path)
