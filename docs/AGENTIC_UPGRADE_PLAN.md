@@ -123,7 +123,7 @@ This is a staged engineering plan, not a claim of production security certificat
 
 ## Phase 7 — conditional retrieval and evidence evaluation graph
 
-**Implemented; CI verification pending.**
+**Implemented and CI verified in workflow run #181 (full test suite).**
 
 - Added a request-scoped LangGraph retrieval graph with separate vector, hybrid and graph retrieval nodes.
 - The graph routes from the immutable QueryPlan strategy; unsupported/none strategy skips retrieval.
@@ -133,6 +133,14 @@ This is a staged engineering plan, not a claim of production security certificat
 - Chat execution and MCP evidence retrieval now consume the same retrieval graph output; MCP still returns evidence only and never invokes answer generation.
 - Added tests for vector routing/retry, hybrid routing, graph no-retry and none-strategy skip.
 - Graph state is request-scoped and ephemeral; checkpointing and durable event streaming remain future phases.
+
+
+## Phase 8 — Agent execution activity UI
+
+**Implemented and CI verified in workflow run #181 (frontend build and full backend test suite).**
+
+- Knowledge Chat displays request-scoped orchestration traces: intent, retrieval strategy, risk, execution steps, evidence assessment, retry count and answer verification.
+- Includes citations and a collapsible raw trace. This is not durable agent memory or autonomous background execution.
 
 
 ## Phase 9 — Production reliability
@@ -235,11 +243,13 @@ This is a staged engineering plan, not a claim of production security certificat
 
 ## Phase 17 — Final acceptance and release validation
 
-**Implementation in progress; release acceptance is not complete until the latest CI run and a live deployment check pass.**
+**Implementation and CI acceptance checks complete in workflow run #181; live deployment acceptance remains pending.**
 
 - Fix and verify the frontend TypeScript/Vite build after the feedback analytics integration.
 - Extend the deployment smoke check with an optional authenticated API identity check. The token is supplied through `AGENTIC_HYBRID_GRAPHRAG_TOKEN` or `--token`; it is never printed or written to output.
 - Keep the smoke check non-destructive: liveness, dependency readiness, metrics reachability and authenticated identity only. It does not upload documents, persist chat messages or call paid model APIs.
 - Retain automated tests for workspace isolation, document ACLs, MCP workspace-scoped JWTs, membership revocation, read-only MCP tool registration, restricted-document exclusion, guardrail routing/output behavior, and bounded metrics labels.
-- Release checklist: latest backend and frontend CI jobs green; migrations applied; API and worker healthy; readiness healthy for PostgreSQL/Redis/Qdrant/Neo4j; metrics endpoint restricted to trusted monitoring; authenticated smoke check passes; MCP bearer token and allowed-host/origin settings verified; live evidence-backed chat and MCP checks performed with a non-production test workspace.
-- Do not interpret CI as proof of production security, multi-worker lease behavior, retrieval quality, model grounding, provider billing accuracy or deployment availability. Those require live, representative validation.
+- CI acceptance: workflow run #181 passed frontend-build and backend-checks; backend completed compileall and the full pytest suite, including authenticated smoke-check tests.
+- Remaining operator acceptance: deploy the current main commit; apply migrations; confirm API and worker health; run the smoke-check script against the deployment with AGENTIC_HYBRID_GRAPHRAG_TOKEN; verify MCP bearer token and allowed-host/origin settings; perform evidence-backed REST chat and read-only MCP checks in a non-production workspace; validate Redis lease heartbeat with multiple API workers.
+- Phase 5 live deployment and multi-worker checks are prerequisites for final release sign-off. No production deployment URL or live runtime access is configured here, so these checks remain pending rather than being marked passed.
+- CI does not prove production security, multi-worker lease behavior, retrieval quality, model grounding, provider billing accuracy or deployment availability; those require live, representative validation.
