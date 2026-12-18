@@ -13,6 +13,7 @@ from app.core.observability import observability_middleware, rate_limit_middlewa
 from app.models import entities
 from app.api.routes import router
 from app.api.advanced_routes import router as advanced_router
+from app.api.feedback_analytics import router as feedback_analytics_router
 from app.services.vector_store import ensure_collection
 from app.services.jobs import redis_connection
 from app.mcp_server import mcp, mcp_http_app
@@ -66,6 +67,7 @@ app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in settings.cor
     allow_methods=["*"],allow_headers=["*"])
 app.include_router(router,prefix="/api/v1")
 app.include_router(advanced_router,prefix="/api/v1")
+app.include_router(feedback_analytics_router,prefix="/api/v1")
 app.mount("/mcp", mcp_http_app)
 
 @app.get("/metrics",include_in_schema=False)
