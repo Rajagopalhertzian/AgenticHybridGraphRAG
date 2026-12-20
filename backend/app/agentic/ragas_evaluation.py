@@ -43,6 +43,56 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
     return rows
 
 
+async def _ascore_with_retry(metric: Any, metric_inputs: dict[str, Any], *, metric_name: str) -> Any:
+    """Retry transient Groq rate-limit and connection failures with bounded backoff."""
+    max_attempts = 5
+    base_delay_seconds = 5.0
+
+    def is_transient(exc: BaseException) -> bool:
+        seen: set[int] = set()
+        pending: list[BaseException] = [exc]
+        while pending:
+            current = pending.pop()
+            if id(current) in seen:
+                continue
+            seen.add(id(current))
+            name = type(current).__name__.lower()
+            message = str(current).lower()
+            if (
+                "ratelimit" in name
+                or "rate limit" in message
+                or "error code: 429" in message
+                or "apiconnectionerror" in name
+                or "connecterror" in name
+                or "connection error" in message
+                or "connection reset" in message
+                or "timed out" in message
+            ):
+                return True
+            for nested in (getattr(current, "__cause__", None), getattr(current, "__context__", None)):
+                if isinstance(nested, BaseException):
+                    pending.append(nested)
+            last_exception = getattr(current, "last_exception", None)
+            if isinstance(last_exception, BaseException):
+                pending.append(last_exception)
+        return False
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return await metric.ascore(**metric_inputs)
+        except Exception as exc:
+            if attempt == max_attempts or not is_transient(exc):
+                raise
+            delay = base_delay_seconds * (2 ** (attempt - 1))
+            print(
+                f"RAGAS metric '{metric_name}' hit a transient API/network error; "
+                f"retrying in {delay:.0f}s (attempt {attempt}/{max_attempts - 1}).",
+                flush=True,
+            )
+            await asyncio.sleep(delay)
+    raise RuntimeError(f"Retry loop ended unexpectedly for metric '{metric_name}'")
+
+
 async def evaluate_ragas_dataset(
     rows: list[dict[str, Any]], *, model: str, api_key: str
 ) -> dict[str, Any]:
@@ -140,7 +190,7 @@ async def evaluate_ragas_dataset(
                 },
             }
             for name, metric in metrics.items():
-                result = await metric.ascore(**metric_inputs[name])
+                result = await _ascore_with_retry(metric, metric_inputs[name], metric_name=name)
                 value = float(result.value)
                 case_scores[name] = {"score": value, "reason": result.reason}
                 score_values[name].append(value)
