@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +45,8 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
 
 
 async def _ascore_with_retry(metric: Any, metric_inputs: dict[str, Any], *, metric_name: str) -> Any:
-    """Retry transient Groq rate-limit and connection failures with bounded backoff."""
-    max_attempts = 5
+    """Retry transient provider rate limits, connection failures, and timeouts."""
+    max_attempts = 3
     base_delay_seconds = 5.0
 
     def is_transient(exc: BaseException) -> bool:
@@ -141,7 +142,9 @@ async def evaluate_ragas_dataset(
     client = AsyncOpenAI(
         api_key=api_key,
         base_url=base_url,
-        timeout=45.0,
+        # Nemotron can take longer to produce RAGAS structured metric outputs.
+        # Override with RAGAS_API_TIMEOUT_SECONDS when needed.
+        timeout=float(os.getenv("RAGAS_API_TIMEOUT_SECONDS", "180")),
         max_retries=0,
     )
     # RAGAS 0.4.4's InstructorModelArgs defaults max_tokens to 1024,
