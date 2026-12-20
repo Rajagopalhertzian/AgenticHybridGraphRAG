@@ -52,7 +52,7 @@ async def evaluate_ragas_dataset(
 
     from fastembed import TextEmbedding
     from ragas.embeddings.base import BaseRagasEmbedding
-    from groq import AsyncGroq
+    from openai import AsyncOpenAI
     from ragas.llms import llm_factory
     from ragas.metrics.collections import (
         AnswerCorrectness, AnswerRelevancy, ContextPrecision, ContextRecall,
@@ -79,8 +79,16 @@ async def evaluate_ragas_dataset(
         async def aembed_texts(self, texts: list[str], **kwargs: Any) -> list[list[float]]:
             return await asyncio.to_thread(self.embed_texts, texts)
 
-    client = AsyncGroq(api_key=api_key, timeout=45.0, max_retries=0)
-    judge = llm_factory(model, provider="groq", client=client, temperature=0.0)
+    # Groq exposes an OpenAI-compatible API. RAGAS 0.4.4's Instructor
+    # adapter expects an AsyncOpenAI client instance, so use the compatible
+    # client class while directing requests to Groq's API endpoint.
+    client = AsyncOpenAI(
+        api_key=api_key,
+        base_url="https://api.groq.com/openai/v1",
+        timeout=45.0,
+        max_retries=0,
+    )
+    judge = llm_factory(model, provider="openai", client=client, temperature=0.0)
     embeddings = FastEmbedRagasEmbedding()
     metrics = {
         "faithfulness": Faithfulness(llm=judge),
