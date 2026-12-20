@@ -47,7 +47,13 @@ python scripts/evaluate_ragas.py --run
 
 Review `backend/evaluation/golden_ragas.jsonl` before interpreting scores. The current three rows are smoke-test examples, not statistical evidence. Expand with actual project documents, expert-authored references, answerable and unanswerable cases, multi-hop relationship questions, ACL-aware cases, and noisy/conflicting contexts. Do not fabricate ground truth or use model-generated references without human review.
 
-RAGAS results are model-judge-dependent; compare trends under the same provider/model/embedding configuration and record the versions.
+RAGAS results are model-judge-dependent; compare trends under the same provider/model/embedding configuration and record the versions. Analyze low-scoring cases and retain judge explanations:
+
+\`\`\`cmd
+python scripts/analyze_ragas_report.py --report artifacts/ragas-evaluation.json --threshold 0.70
+\`\`\`
+
+The analyzer writes \`artifacts/ragas-analysis.json\` and groups low-scoring case IDs by metric. Use the judge reason as a triage hint, not as an unquestioned ground-truth diagnosis.
 
 ## Security and guardrail evaluation scope
 
