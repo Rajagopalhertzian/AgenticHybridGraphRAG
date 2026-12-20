@@ -16,19 +16,23 @@ from app.agentic.ragas_evaluation import evaluate_ragas_dataset, load_ragas_data
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run opt-in model-judged RAGAS evaluation on a reviewed JSONL dataset."
+        description="Run opt-in model-judged RAGAS evaluation using Groq and local FastEmbed."
     )
     parser.add_argument("--dataset", type=Path, default=BACKEND / "evaluation" / "golden_ragas.jsonl")
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "ragas-evaluation.json")
-    parser.add_argument("--model", default=os.getenv("RAGAS_EVALUATOR_MODEL", "gpt-4o-mini"))
-    parser.add_argument("--run", action="store_true", help="Explicitly enable paid evaluator API calls.")
+    parser.add_argument(
+        "--model",
+        default=os.getenv("RAGAS_EVALUATOR_MODEL", "openai/gpt-oss-120b"),
+        help="Groq evaluator model ID (default: openai/gpt-oss-120b).",
+    )
+    parser.add_argument("--run", action="store_true", help="Explicitly enable external evaluator API calls.")
     args = parser.parse_args()
 
     if not args.run:
-        parser.error("RAGAS uses external model/embedding APIs. Pass --run to explicitly enable evaluation.")
-    api_key = os.getenv("OPENAI_API_KEY")
+        parser.error("RAGAS uses an external Groq evaluator API. Pass --run to explicitly enable evaluation.")
+    api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
-        parser.error("OPENAI_API_KEY is required; do not put credentials in dataset files or source control.")
+        parser.error("GROQ_API_KEY is required; do not put credentials in dataset files or source control.")
 
     rows = load_ragas_dataset(args.dataset)
     report = asyncio.run(evaluate_ragas_dataset(rows, model=args.model, api_key=api_key))
@@ -38,7 +42,9 @@ def main() -> int:
     print(json.dumps({
         "dataset": report["dataset"],
         "dataset_cases": report["dataset_cases"],
+        "evaluator_provider": report["evaluator_provider"],
         "evaluator_model": report["evaluator_model"],
+        "embedding_model": report["embedding_model"],
         "metrics": report["metrics"],
         "report": str(args.output),
     }, indent=2))
