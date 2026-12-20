@@ -94,9 +94,9 @@ async def _ascore_with_retry(metric: Any, metric_inputs: dict[str, Any], *, metr
 
 
 async def evaluate_ragas_dataset(
-    rows: list[dict[str, Any]], *, model: str, api_key: str
+    rows: list[dict[str, Any]], *, model: str, api_key: str, provider: str = "groq"
 ) -> dict[str, Any]:
-    """Run RAGAS collections metrics with a Groq judge and local FastEmbed vectors."""
+    """Run RAGAS collection metrics with a configurable OpenAI-compatible judge."""
     if not model.strip() or not api_key.strip():
         raise ValueError("Evaluator model and API key are required")
 
@@ -129,12 +129,18 @@ async def evaluate_ragas_dataset(
         async def aembed_texts(self, texts: list[str], **kwargs: Any) -> list[list[float]]:
             return await asyncio.to_thread(self.embed_texts, texts)
 
-    # Groq exposes an OpenAI-compatible API. RAGAS 0.4.4's Instructor
-    # adapter expects an AsyncOpenAI client instance, so use the compatible
-    # client class while directing requests to Groq's API endpoint.
+    # Both providers expose OpenAI-compatible endpoints. RAGAS 0.4.4's
+    # Instructor adapter expects an AsyncOpenAI client instance.
+    if provider not in {"groq", "nvidia"}:
+        raise ValueError("provider must be 'groq' or 'nvidia'")
+    base_url = (
+        "https://integrate.api.nvidia.com/v1"
+        if provider == "nvidia"
+        else "https://api.groq.com/openai/v1"
+    )
     client = AsyncOpenAI(
         api_key=api_key,
-        base_url="https://api.groq.com/openai/v1",
+        base_url=base_url,
         timeout=45.0,
         max_retries=0,
     )
@@ -204,7 +210,7 @@ async def evaluate_ragas_dataset(
     }
     return {
         "dataset_cases": len(rows),
-        "evaluator_provider": "groq",
+        "evaluator_provider": provider,
         "evaluator_model": model,
         "embedding_model": embeddings.model_name,
         "metrics": summary,
