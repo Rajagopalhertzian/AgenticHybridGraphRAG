@@ -36,7 +36,7 @@ def compare_metric_reports(
     if not common:
         raise ValueError("No matching numeric metrics found between baseline and current report")
 
-    directions = higher_is_better or set(common)
+    directions = set(common) if higher_is_better is None else higher_is_better
     comparisons = []
     regressions = []
     for name in common:
