@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -42,26 +43,45 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
     return rows
 
 
+class _FastEmbedRagasEmbedding:
+    """Small RAGAS embedding adapter backed by the project's FastEmbed dependency."""
+
+    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5") -> None:
+        from fastembed import TextEmbedding
+
+        self.model_name = model_name
+        self.model = TextEmbedding(model_name=model_name)
+
+    def embed_text(self, text: str) -> list[float]:
+        return next(self.model.embed([text])).tolist()
+
+    def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        return [embedding.tolist() for embedding in self.model.embed(texts)]
+
+    async def aembed_text(self, text: str) -> list[float]:
+        return await asyncio.to_thread(self.embed_text, text)
+
+    async def aembed_texts(self, texts: list[str]) -> list[list[float]]:
+        return await asyncio.to_thread(self.embed_texts, texts)
+
+
 async def evaluate_ragas_dataset(
     rows: list[dict[str, Any]], *, model: str, api_key: str
 ) -> dict[str, Any]:
-    """Run opt-in RAGAS collections metrics with OpenAI judge and embeddings."""
+    """Run RAGAS collections metrics with a Groq judge and local FastEmbed vectors."""
     if not model.strip() or not api_key.strip():
         raise ValueError("Evaluator model and API key are required")
 
-    from openai import AsyncOpenAI
-    from ragas.embeddings.base import embedding_factory
+    from groq import AsyncGroq
     from ragas.llms import llm_factory
     from ragas.metrics.collections import (
         AnswerCorrectness, AnswerRelevancy, ContextPrecision, ContextRecall,
         Faithfulness, NoiseSensitivity,
     )
 
-    client = AsyncOpenAI(api_key=api_key, timeout=45.0, max_retries=0)
-    judge = llm_factory(model, client=client, temperature=0.0)
-    embeddings = embedding_factory(
-        provider="openai", model="text-embedding-3-small", client=client
-    )
+    client = AsyncGroq(api_key=api_key, timeout=45.0, max_retries=0)
+    judge = llm_factory(model, provider="groq", client=client, temperature=0.0)
+    embeddings = _FastEmbedRagasEmbedding()
     metrics = {
         "faithfulness": Faithfulness(llm=judge),
         "answer_relevancy": AnswerRelevancy(llm=judge, embeddings=embeddings),
@@ -73,25 +93,31 @@ async def evaluate_ragas_dataset(
 
     scored_rows = []
     score_values: dict[str, list[float]] = {name: [] for name in metrics}
-    for row in rows:
-        case_scores = {}
-        metric_input = {key: row[key] for key in ("user_input", "response", "retrieved_contexts", "reference")}
-        for name, metric in metrics.items():
-            result = await metric.ascore(**metric_input)
-            value = float(result.value)
-            case_scores[name] = {"score": value, "reason": result.reason}
-            score_values[name].append(value)
-        scored_rows.append({"id": row["id"], "scores": case_scores})
+    try:
+        for row in rows:
+            case_scores = {}
+            metric_input = {
+                key: row[key]
+                for key in ("user_input", "response", "retrieved_contexts", "reference")
+            }
+            for name, metric in metrics.items():
+                result = await metric.ascore(**metric_input)
+                value = float(result.value)
+                case_scores[name] = {"score": value, "reason": result.reason}
+                score_values[name].append(value)
+            scored_rows.append({"id": row["id"], "scores": case_scores})
+    finally:
+        await client.close()
 
     summary = {
         name: round(sum(values) / len(values), 4)
         for name, values in score_values.items()
     }
-    await client.close()
     return {
         "dataset_cases": len(rows),
+        "evaluator_provider": "groq",
         "evaluator_model": model,
-        "embedding_model": "text-embedding-3-small",
+        "embedding_model": embeddings.model_name,
         "metrics": summary,
         "results": scored_rows,
     }
