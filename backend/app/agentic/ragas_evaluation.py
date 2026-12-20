@@ -104,12 +104,43 @@ async def evaluate_ragas_dataset(
     try:
         for row in rows:
             case_scores = {}
-            metric_input = {
-                key: row[key]
-                for key in ("user_input", "response", "retrieved_contexts", "reference")
+            # RAGAS collections metrics have distinct ascore() signatures.
+            # Only pass the fields each metric consumes; Faithfulness and
+            # AnswerRelevancy, in particular, do not accept a reference answer.
+            metric_inputs = {
+                "faithfulness": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                },
+                "answer_relevancy": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                },
+                "context_precision": {
+                    "user_input": row["user_input"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                    "reference": row["reference"],
+                },
+                "context_recall": {
+                    "user_input": row["user_input"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                    "reference": row["reference"],
+                },
+                "answer_correctness": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                    "reference": row["reference"],
+                },
+                "noise_sensitivity": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                    "reference": row["reference"],
+                },
             }
             for name, metric in metrics.items():
-                result = await metric.ascore(**metric_input)
+                result = await metric.ascore(**metric_inputs[name])
                 value = float(result.value)
                 case_scores[name] = {"score": value, "reason": result.reason}
                 score_values[name].append(value)
