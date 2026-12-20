@@ -43,28 +43,6 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
     return rows
 
 
-class _FastEmbedRagasEmbedding:
-    """Small RAGAS embedding adapter backed by the project's FastEmbed dependency."""
-
-    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5") -> None:
-        from fastembed import TextEmbedding
-
-        self.model_name = model_name
-        self.model = TextEmbedding(model_name=model_name)
-
-    def embed_text(self, text: str) -> list[float]:
-        return next(self.model.embed([text])).tolist()
-
-    def embed_texts(self, texts: list[str]) -> list[list[float]]:
-        return [embedding.tolist() for embedding in self.model.embed(texts)]
-
-    async def aembed_text(self, text: str) -> list[float]:
-        return await asyncio.to_thread(self.embed_text, text)
-
-    async def aembed_texts(self, texts: list[str]) -> list[list[float]]:
-        return await asyncio.to_thread(self.embed_texts, texts)
-
-
 async def evaluate_ragas_dataset(
     rows: list[dict[str, Any]], *, model: str, api_key: str
 ) -> dict[str, Any]:
@@ -72,6 +50,8 @@ async def evaluate_ragas_dataset(
     if not model.strip() or not api_key.strip():
         raise ValueError("Evaluator model and API key are required")
 
+    from fastembed import TextEmbedding
+    from ragas.embeddings.base import BaseRagasEmbedding
     from groq import AsyncGroq
     from ragas.llms import llm_factory
     from ragas.metrics.collections import (
@@ -79,9 +59,29 @@ async def evaluate_ragas_dataset(
         Faithfulness, NoiseSensitivity,
     )
 
+    class FastEmbedRagasEmbedding(BaseRagasEmbedding):
+        """RAGAS-native adapter backed by the project's FastEmbed dependency."""
+
+        def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5") -> None:
+            super().__init__()
+            self.model_name = model_name
+            self.model = TextEmbedding(model_name=model_name)
+
+        def embed_text(self, text: str, **kwargs: Any) -> list[float]:
+            return next(self.model.embed([text])).tolist()
+
+        def embed_texts(self, texts: list[str], **kwargs: Any) -> list[list[float]]:
+            return [embedding.tolist() for embedding in self.model.embed(texts)]
+
+        async def aembed_text(self, text: str, **kwargs: Any) -> list[float]:
+            return await asyncio.to_thread(self.embed_text, text)
+
+        async def aembed_texts(self, texts: list[str], **kwargs: Any) -> list[list[float]]:
+            return await asyncio.to_thread(self.embed_texts, texts)
+
     client = AsyncGroq(api_key=api_key, timeout=45.0, max_retries=0)
     judge = llm_factory(model, provider="groq", client=client, temperature=0.0)
-    embeddings = _FastEmbedRagasEmbedding()
+    embeddings = FastEmbedRagasEmbedding()
     metrics = {
         "faithfulness": Faithfulness(llm=judge),
         "answer_relevancy": AnswerRelevancy(llm=judge, embeddings=embeddings),
