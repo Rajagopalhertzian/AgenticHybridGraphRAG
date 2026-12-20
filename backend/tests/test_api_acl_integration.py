@@ -72,8 +72,8 @@ def api_context(tmp_path):
     app.dependency_overrides[get_current_user] = override_user
     client = TestClient(app)
     try:
-        yield {"client": client, "engine": engine, "owner": owner.id,
-               "member": member.id, "outsider": outsider.id, "workspace": workspace.id}
+        yield {"client": client, "engine": engine, "owner": "http-owner",
+               "member": "http-member", "outsider": "http-outsider", "workspace": "http-workspace"}
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
