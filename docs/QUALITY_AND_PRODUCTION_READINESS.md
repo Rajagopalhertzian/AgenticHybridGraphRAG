@@ -64,7 +64,7 @@ The deterministic cases exercise:
 - action/tool request refusal (this deployment is read-only);
 - intent/strategy/risk consistency.
 
-A focused SQLite-backed unit suite in `backend/tests/test_tenant_isolation.py` checks the workspace/document authorization matrix: non-member denial, workspace-member read access, restricted-document grants (`read`, `write`, `admin`), uploader access, workspace-owner access, and rejection of write attempts without a grant. These are helper-level authorization regressions; they do not prove API-route, retrieval-store, graph-store, or deployed tenant isolation end to end. They do not replace penetration testing, adversarial red teaming, authorization integration tests, or review of actual tool implementations. The retrieval service must continue to enforce canonical workspace and document ACLs server-side.
+A focused SQLite-backed unit suite in `backend/tests/test_tenant_isolation.py` checks the workspace/document authorization matrix: non-member denial, workspace-member read access, restricted-document grants (`read`, `write`, `admin`), uploader access, workspace-owner access, and rejection of write attempts without a grant. A second SQLite-backed test suite in `backend/tests/test_retrieval_acl_validation.py` covers the retrieval evidence boundary: vector payload text/metadata spoofing, cross-workspace candidates, allowlist exclusion, non-indexed sources, duplicate chunk IDs, mismatched graph document/chunk identifiers, and canonical graph excerpt reconstruction. These are helper-level authorization regressions; they do not prove API-route, vector-store, graph-store, or deployed tenant isolation end to end. They do not replace penetration testing, adversarial red teaming, authorization integration tests, or review of actual tool implementations. The retrieval service must continue to enforce canonical workspace and document ACLs server-side.
 
 ## Completion checklist
 
@@ -77,5 +77,6 @@ A focused SQLite-backed unit suite in `backend/tests/test_tenant_isolation.py` c
 - [ ] Human-reviewed, representative 50–100+ question RAGAS golden dataset
 - [ ] Baseline report generated and committed after review
 - [x] Unit-level workspace/document ACL authorization matrix
+- [x] Unit-level vector and graph evidence ACL/canonicalization checks
 - [ ] Live-system load, latency, tenant isolation, and red-team validation
 - [ ] Production deployment controls, alerting, and operational SLO sign-off
