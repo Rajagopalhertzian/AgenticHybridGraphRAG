@@ -18,7 +18,7 @@ import app.api.advanced_routes as advanced_routes
 
 
 @pytest.fixture
-def api_context(tmp_path):
+def api_context(tmp_path, monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
 
@@ -67,6 +67,23 @@ def api_context(tmp_path):
                 raise HTTPException(401, "Invalid authentication credentials")
             return user
 
+    # Keep HTTP middleware active but isolate its Redis rate-limit dependency.
+    class _RateLimitPipeline:
+        def incr(self, key):
+            return self
+
+        def expire(self, key, seconds):
+            return self
+
+        def execute(self):
+            # Commands are INCR/EXPIRE pairs; all counters remain below limits.
+            return [1, True, 1, True]
+
+    class _RateLimitRedis:
+        def pipeline(self):
+            return _RateLimitPipeline()
+
+    monkeypatch.setattr("app.core.observability.redis_connection", lambda: _RateLimitRedis())
     app.dependency_overrides[get_db] = override_db
     from app.core.security import get_current_user
     app.dependency_overrides[get_current_user] = override_user
