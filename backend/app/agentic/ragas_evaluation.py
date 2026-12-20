@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -43,16 +44,66 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
     return rows
 
 
+async def _ascore_with_retry(metric: Any, metric_inputs: dict[str, Any], *, metric_name: str) -> Any:
+    """Retry transient provider rate limits, connection failures, and timeouts."""
+    max_attempts = 3
+    base_delay_seconds = 5.0
+
+    def is_transient(exc: BaseException) -> bool:
+        seen: set[int] = set()
+        pending: list[BaseException] = [exc]
+        while pending:
+            current = pending.pop()
+            if id(current) in seen:
+                continue
+            seen.add(id(current))
+            name = type(current).__name__.lower()
+            message = str(current).lower()
+            if (
+                "ratelimit" in name
+                or "rate limit" in message
+                or "error code: 429" in message
+                or "apiconnectionerror" in name
+                or "connecterror" in name
+                or "connection error" in message
+                or "connection reset" in message
+                or "timed out" in message
+            ):
+                return True
+            for nested in (getattr(current, "__cause__", None), getattr(current, "__context__", None)):
+                if isinstance(nested, BaseException):
+                    pending.append(nested)
+            last_exception = getattr(current, "last_exception", None)
+            if isinstance(last_exception, BaseException):
+                pending.append(last_exception)
+        return False
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return await metric.ascore(**metric_inputs)
+        except Exception as exc:
+            if attempt == max_attempts or not is_transient(exc):
+                raise
+            delay = base_delay_seconds * (2 ** (attempt - 1))
+            print(
+                f"RAGAS metric '{metric_name}' hit a transient API/network error; "
+                f"retrying in {delay:.0f}s (attempt {attempt}/{max_attempts - 1}).",
+                flush=True,
+            )
+            await asyncio.sleep(delay)
+    raise RuntimeError(f"Retry loop ended unexpectedly for metric '{metric_name}'")
+
+
 async def evaluate_ragas_dataset(
-    rows: list[dict[str, Any]], *, model: str, api_key: str
+    rows: list[dict[str, Any]], *, model: str, api_key: str, provider: str = "groq"
 ) -> dict[str, Any]:
-    """Run RAGAS collections metrics with a Groq judge and local FastEmbed vectors."""
+    """Run RAGAS collection metrics with a configurable OpenAI-compatible judge."""
     if not model.strip() or not api_key.strip():
         raise ValueError("Evaluator model and API key are required")
 
     from fastembed import TextEmbedding
     from ragas.embeddings.base import BaseRagasEmbedding
-    from groq import AsyncGroq
+    from openai import AsyncOpenAI
     from ragas.llms import llm_factory
     from ragas.metrics.collections import (
         AnswerCorrectness, AnswerRelevancy, ContextPrecision, ContextRecall,
@@ -79,8 +130,40 @@ async def evaluate_ragas_dataset(
         async def aembed_texts(self, texts: list[str], **kwargs: Any) -> list[list[float]]:
             return await asyncio.to_thread(self.embed_texts, texts)
 
-    client = AsyncGroq(api_key=api_key, timeout=45.0, max_retries=0)
-    judge = llm_factory(model, provider="groq", client=client, temperature=0.0)
+    # Both providers expose OpenAI-compatible endpoints. RAGAS 0.4.4's
+    # Instructor adapter expects an AsyncOpenAI client instance.
+    if provider not in {"groq", "nvidia"}:
+        raise ValueError("provider must be 'groq' or 'nvidia'")
+    base_url = (
+        "https://integrate.api.nvidia.com/v1"
+        if provider == "nvidia"
+        else "https://api.groq.com/openai/v1"
+    )
+    client = AsyncOpenAI(
+        api_key=api_key,
+        base_url=base_url,
+        # Nemotron can take longer to produce RAGAS structured metric outputs.
+        # Override with RAGAS_API_TIMEOUT_SECONDS when needed.
+        timeout=float(os.getenv("RAGAS_API_TIMEOUT_SECONDS", "180")),
+        max_retries=0,
+    )
+    # Nemotron 3.5 is a reasoning model: reasoning and visible JSON share
+    # max_tokens. Keep reasoning bounded so structured metric output has room.
+    # NVIDIA NIM supports max_tokens up to 32768 for this model.
+    judge_kwargs: dict[str, Any] = {
+        "temperature": 0.0,
+        "max_tokens": int(os.getenv("RAGAS_MAX_TOKENS", "16384")),
+    }
+    if provider == "nvidia":
+        judge_kwargs["extra_body"] = {
+            "reasoning_budget": int(os.getenv("RAGAS_REASONING_BUDGET", "4096")),
+        }
+    judge = llm_factory(
+        model,
+        provider="openai",
+        client=client,
+        **judge_kwargs,
+    )
     embeddings = FastEmbedRagasEmbedding()
     metrics = {
         "faithfulness": Faithfulness(llm=judge),
@@ -96,12 +179,43 @@ async def evaluate_ragas_dataset(
     try:
         for row in rows:
             case_scores = {}
-            metric_input = {
-                key: row[key]
-                for key in ("user_input", "response", "retrieved_contexts", "reference")
+            # RAGAS collections metrics have distinct ascore() signatures.
+            # Only pass the fields each metric consumes; Faithfulness and
+            # AnswerRelevancy, in particular, do not accept a reference answer.
+            metric_inputs = {
+                "faithfulness": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                },
+                "answer_relevancy": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                },
+                "context_precision": {
+                    "user_input": row["user_input"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                    "reference": row["reference"],
+                },
+                "context_recall": {
+                    "user_input": row["user_input"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                    "reference": row["reference"],
+                },
+                "answer_correctness": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                    "reference": row["reference"],
+                },
+                "noise_sensitivity": {
+                    "user_input": row["user_input"],
+                    "response": row["response"],
+                    "retrieved_contexts": row["retrieved_contexts"],
+                    "reference": row["reference"],
+                },
             }
             for name, metric in metrics.items():
-                result = await metric.ascore(**metric_input)
+                result = await _ascore_with_retry(metric, metric_inputs[name], metric_name=name)
                 value = float(result.value)
                 case_scores[name] = {"score": value, "reason": result.reason}
                 score_values[name].append(value)
@@ -115,7 +229,7 @@ async def evaluate_ragas_dataset(
     }
     return {
         "dataset_cases": len(rows),
-        "evaluator_provider": "groq",
+        "evaluator_provider": provider,
         "evaluator_model": model,
         "embedding_model": embeddings.model_name,
         "metrics": summary,
