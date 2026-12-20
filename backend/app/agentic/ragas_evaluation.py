@@ -144,7 +144,16 @@ async def evaluate_ragas_dataset(
         timeout=45.0,
         max_retries=0,
     )
-    judge = llm_factory(model, provider="openai", client=client, temperature=0.0)
+    # RAGAS 0.4.4's InstructorModelArgs defaults max_tokens to 1024,
+    # which can truncate Nemotron's structured metric outputs. Set a larger
+    # completion budget (NVIDIA NIM supports up to 32768 for this model).
+    judge = llm_factory(
+        model,
+        provider="openai",
+        client=client,
+        temperature=0.0,
+        max_tokens=8192,
+    )
     embeddings = FastEmbedRagasEmbedding()
     metrics = {
         "faithfulness": Faithfulness(llm=judge),
