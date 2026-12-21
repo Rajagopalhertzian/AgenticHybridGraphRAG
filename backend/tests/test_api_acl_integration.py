@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
@@ -19,7 +20,13 @@ import app.api.advanced_routes as advanced_routes
 
 @pytest.fixture
 def api_context(tmp_path, monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    # SQLite's in-memory database is connection-scoped. StaticPool keeps one
+    # connection shared by the fixture setup and request-scoped DB sessions.
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
 
     owner = User(id="http-owner", email="owner-http@example.com", password_hash="x")
