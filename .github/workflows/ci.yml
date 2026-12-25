@@ -24,6 +24,10 @@ jobs:
         working-directory: backend
         env:
           PYTHONPATH: .
+      - run: python scripts/run_agentic_quality_gate.py
+        working-directory: backend
+        env:
+          PYTHONPATH: .
   frontend-build:
     runs-on: ubuntu-latest
     steps:
