@@ -24,12 +24,24 @@ services:
     image: qdrant/qdrant:v1.13.2
     ports: ["6335:6333", "6336:6335"]
     volumes: [qdrantdata:/qdrant/storage]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
   neo4j:
     image: neo4j:5.26-community
     environment:
       NEO4J_AUTH: neo4j/graphintel-dev-password
     ports: ["7474:7474", "7687:7687"]
     volumes: [neo4jdata:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p graphintel-dev-password 'RETURN 1'"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
   backend:
     build: ./backend
     env_file: .env
@@ -37,13 +49,19 @@ services:
       REDIS_URL: redis://redis:6379/0
     ports: ["8001:8000"]
     volumes: ["./uploads:/app/uploads"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
     depends_on:
       postgres:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
       neo4j:
-        condition: service_started
+        condition: service_healthy
       redis:
         condition: service_healthy
   worker:
@@ -57,13 +75,21 @@ services:
       redis:
         condition: service_healthy
       backend:
-        condition: service_started
+        condition: service_healthy
   frontend:
     build: ./frontend
     ports: ["5173:5173"]
     environment:
       VITE_API_URL: http://localhost:8001/api/v1
-    depends_on: [backend]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5173').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    depends_on:
+      backend:
+        condition: service_healthy
 volumes:
   pgdata:
   qdrantdata:
