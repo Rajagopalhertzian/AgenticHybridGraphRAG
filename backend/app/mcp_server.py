@@ -25,12 +25,17 @@ from app.services.query_service import query_service
 
 def _bearer_token(ctx: Context) -> str:
     request = ctx.request_context.request
-    authorization = request.headers.get("authorization", "") if request is not None else ""
+    if request is None:
+        # stdio has no HTTP request headers. The token is configured by the local
+        # MCP host process, never supplied as a tool argument.
+        return os.getenv("MCP_ACCESS_TOKEN", "").strip()
+
+    authorization = request.headers.get("authorization", "")
     if authorization.lower().startswith("bearer "):
         return authorization[7:].strip()
-    # stdio has no HTTP request headers. The token is configured by the local
-    # MCP host process, never supplied as a tool argument.
-    return os.getenv("MCP_ACCESS_TOKEN", "").strip()
+    # Never fall back to the process token for an HTTP request. Doing so would
+    # let callers without credentials inherit a configured stdio identity.
+    return ""
 
 
 @contextmanager
