@@ -24,6 +24,10 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
                 raise ValueError(f"Invalid JSONL at line {line_number}") from exc
             if not isinstance(row, dict) or not _REQUIRED_FIELDS.issubset(row):
                 raise ValueError(f"Missing required fields at line {line_number}")
+            unknown_fields = set(row) - _REQUIRED_FIELDS
+            if unknown_fields:
+                fields = ", ".join(sorted(unknown_fields))
+                raise ValueError(f"Unknown fields at line {line_number}: {fields}")
             case_id = row["id"]
             if not isinstance(case_id, str) or not case_id.strip() or case_id in seen_ids:
                 raise ValueError(f"id must be non-empty and unique at line {line_number}")
