@@ -101,6 +101,52 @@ See [the phased implementation plan](docs/AGENTIC_UPGRADE_PLAN.md) for routing, 
 - Groq: grounded answer generation, graph extraction and RAGAS judge.
 - Local mounted upload directory: source PDFs for Compose. Modal requires a separately configured durable storage path; local container storage is not a production object store.
 
+## Deployment operations and release checklist
+
+### Compose operations
+
+The Compose stack is intended for local development and acceptance testing. Its published database ports and bundled development credentials are **not production defaults**. For a production deployment:
+- Keep PostgreSQL, Redis, Qdrant and Neo4j on private networks; do not publish their ports to the public host.
+- Set unique, high-entropy credentials and a production `SECRET_KEY`; store secrets in the deployment secret manager, not in committed `.env` files.
+- Configure TLS at the ingress/reverse proxy, restrict CORS to the deployed frontend origin, and set the MCP host allowlist to exact trusted hostnames.
+- Use managed/persistent services and durable object storage for uploaded source PDFs. Back up database state and upload objects together, and periodically test restore procedures.
+- Use resource limits, monitoring/alerts, log retention, and a controlled update/rollback process appropriate to the target environment.
+
+Useful local operational commands:
+
+```bash
+# Inspect service state and recent logs
+docker compose ps
+docker compose logs --tail=200 backend worker
+
+# Recreate services after configuration or image changes
+docker compose up --build -d
+
+# Run the API smoke check against the local API
+python scripts/smoke_check.py --base-url http://localhost:8001
+
+# Stop services while preserving named volumes
+docker compose down
+
+# DESTRUCTIVE: removes named database/vector/graph volumes
+# Do not run unless intentionally resetting all persisted data.
+docker compose down -v
+```
+
+### Release acceptance checklist
+
+Before calling a deployment release-ready, verify all of the following in the target environment:
+
+1. CI backend tests, frontend production build, and Compose configuration validation pass on the exact release commit.
+2. `/health/live` and `/health/ready` respond successfully; readiness reflects configured dependency availability.
+3. Register/login, workspace membership, ACL-denied access, document upload/indexing, and deletion are exercised with real service dependencies.
+4. Knowledge Chat Vector, Graph and Hybrid modes return grounded citations; test inaccessible and deleted/re-indexed source chunks.
+5. MCP Streamable HTTP auth is checked with valid, expired, invalid, and workspace-mismatched credentials; confirm restricted-document ACLs are honored.
+6. Queue retry/recovery, evaluation execution/cancellation, Redis-backed limits and concurrency lease behavior are validated under representative load.
+7. Backups, restore, TLS, secret rotation, private service networking, monitoring and rollback are documented and exercised.
+
+Passing repository CI is evidence of automated correctness checks; it is not equivalent to live deployment acceptance. Live checks require a running environment and deployment-specific credentials/configuration.
+
 ## Current limitations / validation boundary
 
 This implementation is a substantial runnable engineering release, but it is not a claim of fully validated production operation. The repository CI and automated regression checks must pass before merge, and the deployed stack still needs live end-to-end tests against real Postgres/Qdrant/Neo4j/Redis/Groq credentials.
