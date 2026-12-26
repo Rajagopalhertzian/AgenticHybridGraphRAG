@@ -48,3 +48,39 @@ def test_retrieval_evaluator_rejects_empty_dataset(tmp_path):
     dataset.write_text("\n", encoding="utf-8")
     with pytest.raises(ValueError, match="contains no cases"):
         evaluate_retrieval_dataset(dataset)
+
+
+
+def test_retrieval_evaluator_rejects_unknown_fields(tmp_path):
+    dataset = tmp_path / "unknown.jsonl"
+    case = {
+        "id": "case-1",
+        "channel": "hybrid",
+        "relevant_chunk_ids": ["c1"],
+        "retrieved_chunk_ids": ["c1"],
+        "required_citation_labels": ["S1"],
+        "answer_citation_labels": ["S1"],
+        "valid_citation_labels": ["S1"],
+        "retrieved_chunk_id": ["typo"],
+    }
+    dataset.write_text(json.dumps(case) + "\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Unknown fields.*retrieved_chunk_id"):
+        evaluate_retrieval_dataset(dataset)
+
+
+def test_retrieval_evaluator_lists_unknown_fields_deterministically(tmp_path):
+    dataset = tmp_path / "unknown.jsonl"
+    case = {
+        "id": "case-1",
+        "channel": "hybrid",
+        "relevant_chunk_ids": ["c1"],
+        "retrieved_chunk_ids": ["c1"],
+        "required_citation_labels": ["S1"],
+        "answer_citation_labels": ["S1"],
+        "valid_citation_labels": ["S1"],
+        "z_field": 1,
+        "a_field": 2,
+    }
+    dataset.write_text(json.dumps(case) + "\\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="a_field, z_field"):
+        evaluate_retrieval_dataset(dataset)
