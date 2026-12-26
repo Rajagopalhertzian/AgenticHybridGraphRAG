@@ -230,7 +230,8 @@ def test_authenticated_session_rejects_mcp_token_for_workspace_without_membershi
     with Session(engine) as setup:
         setup.add(User(id="scope-user", email="scope@example.com", password_hash="x"))
         setup.add(Workspace(id="member-workspace", owner_id="scope-user", name="Member workspace"))
-        setup.add(Workspace(id="other-workspace", owner_id="other-user", name="Other workspace"))
+        setup.add(User(id="other-owner", email="other-owner@example.com", password_hash="x"))
+        setup.add(Workspace(id="other-workspace", owner_id="other-owner", name="Other workspace"))
         setup.flush()
         setup.add(
             WorkspaceMember(
