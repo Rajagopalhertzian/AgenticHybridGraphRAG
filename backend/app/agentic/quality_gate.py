@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -23,6 +24,8 @@ def build_quality_gate(
         score = metrics.get("exact_match_accuracy")
         if not isinstance(score, (int, float)) or isinstance(score, bool):
             raise ValueError(f"{name} report is missing numeric exact_match_accuracy")
+        if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+            raise ValueError("exact_match_accuracy must be between 0 and 1")
         total = report.get("total_cases")
         if not isinstance(total, int) or total <= 0:
             raise ValueError(f"{name} report must contain a positive total_cases")
