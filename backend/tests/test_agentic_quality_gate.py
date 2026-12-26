@@ -33,6 +33,12 @@ def test_quality_gate_rejects_out_of_range_threshold(threshold):
         build_quality_gate(_report(1.0), _report(1.0), min_exact_match_accuracy=threshold)
 
 
+@pytest.mark.parametrize("score", [-0.01, 1.01])
+def test_quality_gate_rejects_out_of_range_accuracy_score(score):
+    with pytest.raises(ValueError, match="exact_match_accuracy must be between 0 and 1"):
+        build_quality_gate(_report(score), _report(1.0))
+
+
 def test_quality_gate_rejects_missing_score():
     report = {"total_cases": 3, "metrics": {}}
 
