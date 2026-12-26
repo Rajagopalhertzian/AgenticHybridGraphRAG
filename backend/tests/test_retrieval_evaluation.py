@@ -63,7 +63,7 @@ def test_retrieval_evaluator_rejects_unknown_fields(tmp_path):
         "valid_citation_labels": ["S1"],
         "retrieved_chunk_id": ["typo"],
     }
-    dataset.write_text(json.dumps(case) + "\\n", encoding="utf-8")
+    dataset.write_text(json.dumps(case) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Unknown fields.*retrieved_chunk_id"):
         evaluate_retrieval_dataset(dataset)
 
@@ -81,6 +81,6 @@ def test_retrieval_evaluator_lists_unknown_fields_deterministically(tmp_path):
         "z_field": 1,
         "a_field": 2,
     }
-    dataset.write_text(json.dumps(case) + "\\n", encoding="utf-8")
+    dataset.write_text(json.dumps(case) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="a_field, z_field"):
         evaluate_retrieval_dataset(dataset)
