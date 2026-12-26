@@ -40,3 +40,19 @@ def test_dataset_rejects_malformed_json(tmp_path):
     path.write_text("{oops}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid JSONL"):
         load_ragas_dataset(path)
+
+
+def test_dataset_rejects_unknown_fields(tmp_path):
+    row = {"id": "x", "user_input": "Q", "response": "A", "retrieved_contexts": ["ctx"], "reference": "R", "retrieved_context": "typo"}
+    path = tmp_path / "unknown.jsonl"
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Unknown fields.*retrieved_context"):
+        load_ragas_dataset(path)
+
+
+def test_dataset_rejects_multiple_unknown_fields_deterministically(tmp_path):
+    row = {"id": "x", "user_input": "Q", "response": "A", "retrieved_contexts": ["ctx"], "reference": "R", "z_extra": 1, "a_extra": 2}
+    path = tmp_path / "unknown_multiple.jsonl"
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Unknown fields.*a_extra, z_extra"):
+        load_ragas_dataset(path)
