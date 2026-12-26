@@ -25,7 +25,10 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
             if not isinstance(row, dict) or not _REQUIRED_FIELDS.issubset(row):
                 raise ValueError(f"Missing required fields at line {line_number}")
             case_id = row["id"]
-            if not isinstance(case_id, str) or not case_id.strip() or case_id in seen_ids:
+            if not isinstance(case_id, str) or not case_id.strip():
+                raise ValueError(f"id must be non-empty and unique at line {line_number}")
+            case_id = case_id.strip()
+            if case_id in seen_ids:
                 raise ValueError(f"id must be non-empty and unique at line {line_number}")
             for field in ("user_input", "response", "reference"):
                 if not isinstance(row[field], str) or not row[field].strip():
@@ -38,7 +41,7 @@ def load_ragas_dataset(path: str | Path) -> list[dict[str, Any]]:
             if not contexts:
                 raise ValueError(f"retrieved_contexts must not be empty for case {case_id}")
             seen_ids.add(case_id)
-            rows.append({field: row[field] for field in _REQUIRED_FIELDS})
+            rows.append({field: (case_id if field == "id" else row[field]) for field in _REQUIRED_FIELDS})
     if not rows:
         raise ValueError("Evaluation dataset contains no cases")
     return rows
