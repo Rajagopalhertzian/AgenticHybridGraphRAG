@@ -45,7 +45,7 @@ def test_dataset_rejects_malformed_json(tmp_path):
 def test_dataset_normalizes_case_ids(tmp_path):
     row = {"id": " case-1 ", "user_input": "Q", "response": "A", "retrieved_contexts": ["ctx"], "reference": "R"}
     path = tmp_path / "normalized.jsonl"
-    path.write_text(json.dumps(row) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(row) + "\n", encoding="utf-8")
 
     assert load_ragas_dataset(path)[0]["id"] == "case-1"
 
@@ -54,7 +54,7 @@ def test_dataset_rejects_ids_duplicate_after_normalization(tmp_path):
     row = {"id": "case-1", "user_input": "Q", "response": "A", "retrieved_contexts": ["ctx"], "reference": "R"}
     spaced_row = {**row, "id": " case-1 "}
     path = tmp_path / "normalized-duplicate.jsonl"
-    path.write_text(json.dumps(row) + "\\n" + json.dumps(spaced_row) + "\\n", encoding="utf-8")
+    path.write_text(json.dumps(row) + "\n" + json.dumps(spaced_row) + "\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="unique"):
         load_ragas_dataset(path)
