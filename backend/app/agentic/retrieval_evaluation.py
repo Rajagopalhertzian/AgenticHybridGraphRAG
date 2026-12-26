@@ -60,6 +60,10 @@ def evaluate_retrieval_dataset(dataset_path: str | Path, *, k: int = 5) -> dict[
                         "valid_citation_labels"}
             if not isinstance(case, dict) or not required.issubset(case):
                 raise ValueError(f"Missing required fields at line {line_number}")
+            unknown = set(case) - required
+            if unknown:
+                fields = ", ".join(sorted(unknown))
+                raise ValueError(f"Unknown fields at line {line_number}: {fields}")
 
             case_id = str(case["id"])
             channel = case["channel"]
