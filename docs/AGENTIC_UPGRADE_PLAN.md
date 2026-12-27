@@ -94,6 +94,16 @@ Remaining before Phase 5 acceptance:
 
 CI uses Node.js 24-compatible GitHub Actions releases (`checkout@v5`, `setup-node@v6`, `setup-python@v6`) to avoid the Node.js 20 runtime deprecation warnings.
 
+## Phase 24 — Cross-tenant security acceptance
+
+**In progress — automated checks are not a production security certification.**
+
+- Restrict workspace audit-log reads to workspace owners and admins; verify member denial, owner access and admin access.
+- Revalidate current source-document ACLs before evaluation and golden-dataset evidence is returned.
+- Enforce strict MCP argument bounds and avoid disclosing inaccessible duplicate-document metadata.
+- Keep conversation listings scoped to workspaces where the authenticated user still has membership; conversation ownership alone does not preserve workspace access after membership revocation.
+- Continue auditing REST, MCP, retrieval evidence, graph traversal, cleanup and persisted data before closing this phase.
+
 ## Acceptance criteria
 
 1. No document from another workspace or unauthorized restricted document can reach model context, citations, REST responses or MCP results.
