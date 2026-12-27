@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     def validate_production_secrets(self):
         if self.environment.lower() == "production" and (not self.secret_key or self.secret_key in {"change-me", "replace-with-a-long-random-secret"} or len(self.secret_key) < 32):
             raise ValueError("Production SECRET_KEY must be a unique random value of at least 32 characters")
-        if self.environment.lower() == "production":\n            origins = [urlsplit(value) for value in self.cors_origins.split(",")]\n            if any(origin.scheme != "https" or origin.hostname in {"localhost", "127.0.0.1", "::1"} for origin in origins):\n                raise ValueError("Production CORS_ORIGINS must use explicit HTTPS origins and cannot target localhost")\n        return self
+        if self.environment.lower() == "production":
+            origins = [urlsplit(value) for value in self.cors_origins.split(",")]
+            if any(origin.scheme != "https" or origin.hostname in {"localhost", "127.0.0.1", "::1"} for origin in origins):
+                raise ValueError("Production CORS_ORIGINS must use explicit HTTPS origins and cannot target localhost")
+        return self
 
 settings = Settings()
