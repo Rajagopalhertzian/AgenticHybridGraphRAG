@@ -232,10 +232,12 @@ class QueryService:
                 db.add(conversation)
                 db.flush()
             db.add(Message(conversation_id=conversation.id, role="user", content=question))
+            source_document_ids = sorted({citation.document_id for citation in citations})
             assistant_message = Message(
                 conversation_id=conversation.id,
                 role="assistant",
                 content=answer,
+                source_document_ids_json=json.dumps(source_document_ids),
             )
             db.add(assistant_message)
             db.flush()
