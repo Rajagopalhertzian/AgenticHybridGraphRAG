@@ -44,3 +44,21 @@ def test_evaluation_job_id_uses_rq_safe_characters(monkeypatch):
 
 def test_evaluation_recovery_uses_same_canonical_job_id():
     assert jobs.evaluation_job_id("run-123") == "evaluation-run-123"
+
+
+class FakeStartedRegistry:
+    def __init__(self):
+        self.cleaned = False
+
+    def cleanup(self):
+        self.cleaned = True
+
+
+def test_cleanup_abandoned_jobs_runs_started_registry_cleanup(monkeypatch):
+    queue = type("FakeQueue", (), {})()
+    queue.started_job_registry = FakeStartedRegistry()
+    monkeypatch.setattr(jobs, "job_queue", lambda name: queue)
+
+    jobs.cleanup_abandoned_jobs("ingestion")
+
+    assert queue.started_job_registry.cleaned is True
