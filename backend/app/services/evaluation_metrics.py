@@ -13,7 +13,7 @@ def _validated_ids(values: list[str], name: str) -> list[str]:
 
 def retrieval_metrics(retrieved_ids: list[str], relevant_ids: list[str], k: int = 10) -> dict:
     if not isinstance(k, int) or isinstance(k, bool) or k < 1:
-        raise ValueError("k must be an integer >= 1")
+        raise ValueError("k must be >= 1 (integer required)")
 
     ranked = _validated_ids(retrieved_ids, "retrieved_ids")[:k]
     relevant = set(_validated_ids(relevant_ids, "relevant_ids"))
