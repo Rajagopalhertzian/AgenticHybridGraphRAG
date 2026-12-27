@@ -40,10 +40,11 @@ def test_outbox_completes_vector_and_graph_cleanup_idempotently(monkeypatch):
     deleted_vectors = []
     deleted_graph = []
     monkeypatch.setattr(cleanup_outbox, "delete_chunks", lambda ids: deleted_vectors.extend(ids))
-    monkeypatch.setattr(
-        cleanup_outbox, "delete_document_claims",
-        lambda document_id, ids: deleted_graph.extend(ids),
-    )
+
+    def capture_graph_cleanup(workspace_id, document_id, chunk_ids):
+        deleted_graph.append((workspace_id, document_id, list(chunk_ids)))
+
+    monkeypatch.setattr(cleanup_outbox, "delete_document_claims", capture_graph_cleanup)
     try:
         cleanup_outbox.add_cleanup_tasks(db, "doc-1", "ws-1", ["chunk-2", "chunk-1", "chunk-1"])
         db.commit()
@@ -52,7 +53,7 @@ def test_outbox_completes_vector_and_graph_cleanup_idempotently(monkeypatch):
         assert result["completed"] == 2
         assert all(task.status == "completed" for task in tasks)
         assert deleted_vectors == ["chunk-1", "chunk-2"]
-        assert deleted_graph == ["chunk-1", "chunk-2"]
+        assert deleted_graph == [("ws-1", "doc-1", ["chunk-1", "chunk-2"])]
     finally:
         db.close()
         engine.dispose()
