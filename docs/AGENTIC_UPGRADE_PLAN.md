@@ -267,3 +267,14 @@ This is a staged engineering plan, not a claim of production security certificat
 - Added unit coverage for request policy boundaries and mocked query construction, including workspace/document filters and injection-shaped entity terms.
 - QueryService continues to validate graph evidence against canonical SQL document/chunk state and the user's read permission before evidence reaches generation.
 - Live Neo4j ACL/path integration testing remains a deployment acceptance item; CI query-mock tests do not prove live database behavior.
+
+
+## Phase 19 — Live Neo4j traversal and ACL integration
+
+**Implementation added; CI verification pending.**
+
+- Added a disposable Neo4j 5.26 service to backend CI and enabled live graph integration tests during the backend pytest run.
+- Added an end-to-end graph-store test that writes a multi-hop claim chain, runs the actual bounded Cypher traversal, and verifies that expanded results include only claims from the explicitly authorized document set.
+- The same test seeds a restricted-document edge and a second workspace with a colliding entity name, asserting neither restricted evidence nor cross-workspace claims appear in results.
+- Test data uses unique workspace/document identifiers and is removed in a cleanup path; local test runs remain opt-in via NEO4J_INTEGRATION_TESTS=1.
+- This validates live Neo4j query behavior in CI; it does not replace deployed-environment ACL, credential, backup, or multi-worker acceptance.
