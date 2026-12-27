@@ -330,4 +330,7 @@ This is a staged engineering plan, not a claim of production security certificat
 - Treat content-hash deduplication as an optimization, never as an authorization shortcut.
 - Ensure upload deduplication does not disclose the identifier or processing state of a restricted document to a workspace member who lacks read permission.
 - Add HTTP-level regressions for inaccessible restricted duplicates and authorized workspace-visible duplicates.
+- Harden MCP numeric and document-filter arguments against Python bool-as-int coercion, non-integer values, empty identifiers and oversized filters.
+- Enforce strict integer validation for excerpt page numbers and character limits in the canonical QueryService, so every adapter receives the same boundary checks.
+- Add parameterized MCP and service-level regressions for malformed values.
 - Continue the acceptance pass across REST, MCP, retrieval evidence, graph traversal and workspace-scoped cleanup. A passing CI suite is necessary but does not replace live deployment verification.

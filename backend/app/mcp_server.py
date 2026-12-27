@@ -99,6 +99,21 @@ mcp = FastMCP(
 )
 
 
+def _validate_query_arguments(
+    top_k: int, graph_depth: int, document_ids: list[str] | None
+) -> None:
+    # bool is a subclass of int in Python; reject it explicitly at this trust boundary.
+    if type(top_k) is not int or not 1 <= top_k <= 12:
+        raise ValueError("top_k must be an integer from 1 to 12.")
+    if type(graph_depth) is not int or not 1 <= graph_depth <= 2:
+        raise ValueError("graph_depth must be an integer from 1 to 2.")
+    if document_ids is None:
+        return
+    if type(document_ids) is not list or len(document_ids) > 100:
+        raise ValueError("document_ids must be a list containing at most 100 entries.")
+    if any(type(document_id) is not str or not document_id.strip() for document_id in document_ids):
+        raise ValueError("document_ids must contain only non-empty strings.")
+
 @mcp.tool(annotations=READ_ONLY_ANNOTATIONS)
 def ask_knowledge_base(
     question: str,
@@ -112,10 +127,7 @@ def ask_knowledge_base(
 
     The workspace is embedded in the authenticated MCP token, not supplied by the caller.
     """
-    if not 1 <= top_k <= 12 or not 1 <= graph_depth <= 2:
-        raise ValueError("top_k must be 1..12 and graph_depth must be 1..2.")
-    if document_ids is not None and len(document_ids) > 100:
-        raise ValueError("document_ids cannot contain more than 100 entries.")
+    _validate_query_arguments(top_k, graph_depth, document_ids)
     request = ChatRequest(
         question=question,
         top_k=top_k,
@@ -155,10 +167,7 @@ def retrieve_evidence(
     ctx: Context = None,
 ) -> dict:
     """Retrieve bounded, authorized source excerpts without calling the answer model."""
-    if not 1 <= top_k <= 12 or not 1 <= graph_depth <= 2:
-        raise ValueError("top_k must be 1..12 and graph_depth must be 1..2.")
-    if document_ids is not None and len(document_ids) > 100:
-        raise ValueError("document_ids cannot contain more than 100 entries.")
+    _validate_query_arguments(top_k, graph_depth, document_ids)
     request = ChatRequest(
         question=question,
         top_k=top_k,
