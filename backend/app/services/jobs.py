@@ -1,5 +1,6 @@
 """Durable Redis/RQ dispatch for ingestion and evaluation tasks."""
 import uuid
+from datetime import timedelta
 from functools import lru_cache
 from redis import Redis
 from rq import Queue, Retry
@@ -33,12 +34,15 @@ def enqueue_evaluation(run_id: str):
         result_ttl=86400, failure_ttl=604800,
     )
 
-def enqueue_cleanup_outbox():
+def enqueue_cleanup_outbox(delay_seconds: int = 0):
     """Queue a bounded sweep; duplicate sweeps are safe because tasks are leased."""
-    return job_queue("maintenance").enqueue(
-        "app.worker.process_cleanup_outbox_job",
+    queue = job_queue("maintenance")
+    kwargs = dict(
         job_id=f"cleanup-outbox-{uuid.uuid4().hex}",
         job_timeout=300,
         result_ttl=3600,
         failure_ttl=86400,
     )
+    if delay_seconds > 0:
+        return queue.enqueue_in(timedelta(seconds=delay_seconds), "app.worker.process_cleanup_outbox_job", **kwargs)
+    return queue.enqueue("app.worker.process_cleanup_outbox_job", **kwargs)
