@@ -1,7 +1,13 @@
 import json
 from neo4j import GraphDatabase
 from groq import Groq
-from app.core.config import settings\nfrom app.services.graph_traversal_policy import (\n    bounded_depth,\n    bounded_limit,\n    normalize_document_filter,\n    normalize_entity_terms,\n)
+from app.core.config import settings
+from app.services.graph_traversal_policy import (
+    bounded_depth,
+    bounded_limit,
+    normalize_document_filter,
+    normalize_entity_terms,
+)
 
 def extract_claims(text: str) -> list[dict]:
     if not settings.groq_api_key:
