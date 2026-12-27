@@ -202,3 +202,51 @@ def test_mcp_tools_enforce_restricted_document_acl_across_all_operations(monkeyp
     assert "restricted.pdf" not in str(answer)
 
     engine.dispose()
+
+
+def test_authenticated_session_rejects_expired_mcp_token():
+    from datetime import datetime, timedelta, timezone
+    from jose import jwt
+
+    expired = jwt.encode(
+        {
+            "sub": "expired-user",
+            "workspace_id": "expired-workspace",
+            "token_use": "mcp",
+            "exp": datetime.now(timezone.utc) - timedelta(minutes=1),
+        },
+        settings.secret_key,
+        algorithm="HS256",
+    )
+    ctx = _context({"authorization": f"Bearer {expired}"})
+    with pytest.raises(ValueError, match="Invalid or expired"):
+        with mcp_server._authenticated_session(ctx):
+            pass
+
+
+def test_authenticated_session_rejects_mcp_token_for_workspace_without_membership(monkeypatch):
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(engine)
+    with Session(engine) as setup:
+        setup.add(User(id="scope-user", email="scope@example.com", password_hash="x"))
+        setup.add(Workspace(id="member-workspace", owner_id="scope-user", name="Member workspace"))
+        setup.add(User(id="other-owner", email="other-owner@example.com", password_hash="x"))
+        setup.add(Workspace(id="other-workspace", owner_id="other-owner", name="Other workspace"))
+        setup.flush()
+        setup.add(
+            WorkspaceMember(
+                workspace_id="member-workspace",
+                user_id="scope-user",
+                role="owner",
+            )
+        )
+        setup.commit()
+
+    monkeypatch.setattr(mcp_server, "SessionLocal", lambda: Session(engine))
+    token = create_mcp_access_token("scope-user", "other-workspace")
+    ctx = _context({"authorization": f"Bearer {token}"})
+
+    with pytest.raises(ValueError, match="Invalid or expired"):
+        with mcp_server._authenticated_session(ctx):
+            pass
+    engine.dispose()
