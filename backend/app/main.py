@@ -8,7 +8,7 @@ from app.core.database import Base, engine, SessionLocal
 from app.models.entities import Document, EvaluationRun
 from sqlalchemy import select
 from rq.job import Job
-from app.services.jobs import job_queue, enqueue_ingestion, enqueue_evaluation, evaluation_job_id
+from app.services.jobs import job_queue, enqueue_ingestion, enqueue_evaluation, evaluation_job_id, cleanup_abandoned_jobs
 from app.core.observability import observability_middleware, rate_limit_middleware, metrics_response
 from app.models import entities
 from app.api.routes import router
@@ -32,6 +32,7 @@ async def lifespan(app: FastAPI):
     # Recover queued/processing documents whose RQ job was lost or failed across restart.
     db=SessionLocal()
     try:
+        cleanup_abandoned_jobs("ingestion")
         pending=db.scalars(select(Document).where(Document.status.in_(["queued","processing"]))).all()
         for doc in pending:
             try:
@@ -44,6 +45,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         app.state.ingestion_recovery_error=str(exc)[:300]
     try:
+        cleanup_abandoned_jobs("evaluation")
         runs=db.scalars(select(EvaluationRun).where(EvaluationRun.status.in_(["queued","running"]))).all()
         for run in runs:
             try:
