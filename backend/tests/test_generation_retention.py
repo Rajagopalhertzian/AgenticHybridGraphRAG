@@ -84,6 +84,7 @@ def test_retention_schedules_external_cleanup_before_purging_sql_history():
     engine, db, document, workspace = _db()
     try:
         generation, chunk = _generation(db, document, workspace, status="retired")
+        chunk_id = chunk.id
         first = collect_retired_generations(db, retention_days=30)
         assert first["cleanup_tasks_created"] == 2
         assert first["generations_purged"] == 0
@@ -99,7 +100,7 @@ def test_retention_schedules_external_cleanup_before_purging_sql_history():
         second = collect_retired_generations(db, retention_days=30)
         assert second["generations_purged"] == 1
         assert db.get(IndexGeneration, generation.id) is None
-        assert db.get(Chunk, chunk.id) is None
+        assert db.get(Chunk, chunk_id) is None
     finally:
         db.close()
         engine.dispose()
