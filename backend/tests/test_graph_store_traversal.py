@@ -56,7 +56,7 @@ def test_graph_search_scopes_direct_and_expanded_queries(monkeypatch):
     assert direct_params["ws"] == "workspace-safe"
     assert direct_params["doc_ids"] == ["doc-allowed"]
     assert direct_params["limit"] == 50
-    assert direct_params["names"] == ["acme", "match x detach delete x"]
+    assert direct_params["names"] == ["acme", "match (x) detach delete x"]
 
     assert "*2..6" in path_query
     assert "all(node IN nodes(path) WHERE node.workspace_id=$ws)" in path_query
