@@ -58,6 +58,41 @@ def owned_dataset(db, dataset_id, user):
     workspace_or_404(db,dataset.workspace_id,user)
     return dataset
 
+
+
+def owned_evaluation_run(db, run_id, user):
+    """Return an evaluation only to its creator while its source ACLs remain valid.
+
+    Evaluation results persist generated answers and source excerpts. Workspace
+    membership alone is insufficient to disclose those artifacts because a run
+    may have been created against restricted documents.
+    """
+    run = db.scalar(select(EvaluationRun).where(
+        EvaluationRun.id == run_id,
+        EvaluationRun.created_by == user.id,
+    ))
+    if not run:
+        raise HTTPException(404, "Evaluation not found")
+    workspace_or_404(db, run.workspace_id, user)
+    try:
+        document_ids = json.loads(run.document_ids_json or "[]")
+    except (TypeError, ValueError):
+        raise HTTPException(404, "Evaluation not found") from None
+    if not isinstance(document_ids, list) or any(
+        not isinstance(document_id, str) or not document_id.strip()
+        for document_id in document_ids
+    ):
+        raise HTTPException(404, "Evaluation not found")
+    for document_id in set(document_ids):
+        document = db.get(Document, document_id)
+        if not document or document.workspace_id != run.workspace_id:
+            raise HTTPException(404, "Evaluation not found")
+        try:
+            require_document_access(db, document, user, "read")
+        except HTTPException:
+            raise HTTPException(404, "Evaluation not found") from None
+    return run
+
 @router.patch("/documents/{document_id}")
 def rename_document(document_id:str, payload:dict, db:Session=Depends(get_db), user:User=Depends(get_current_user)):
     doc=owned_document(db,document_id,user)
@@ -282,14 +317,22 @@ def start_evaluation(workspace_id:str,payload:EvaluationCreate,db:Session=Depend
 @router.get("/workspaces/{workspace_id}/evaluations")
 def list_evaluations(workspace_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
     workspace_or_404(db,workspace_id,user)
-    runs=db.scalars(select(EvaluationRun).where(EvaluationRun.workspace_id==workspace_id).order_by(EvaluationRun.created_at.desc())).all()
-    return [{"id":r.id,"dataset_id":r.dataset_id,"status":r.status,"progress":r.progress,"current_case":r.current_case,"total_cases":r.total_cases,"dataset_version":r.dataset_version,"summary":json.loads(r.summary_json),"error":r.error,"created_at":r.created_at} for r in runs]
+    runs=db.scalars(select(EvaluationRun).where(
+        EvaluationRun.workspace_id==workspace_id,
+        EvaluationRun.created_by==user.id,
+    ).order_by(EvaluationRun.created_at.desc())).all()
+    visible_runs=[]
+    for run in runs:
+        try:
+            owned_evaluation_run(db,run.id,user)
+        except HTTPException:
+            continue
+        visible_runs.append(run)
+    return [{"id":r.id,"dataset_id":r.dataset_id,"status":r.status,"progress":r.progress,"current_case":r.current_case,"total_cases":r.total_cases,"dataset_version":r.dataset_version,"summary":json.loads(r.summary_json),"error":r.error,"created_at":r.created_at} for r in visible_runs]
 
 @router.get("/evaluations/{run_id}")
 def evaluation_detail(run_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    run=db.get(EvaluationRun,run_id)
-    if not run: raise HTTPException(404,"Evaluation not found")
-    workspace_or_404(db,run.workspace_id,user)
+    run=owned_evaluation_run(db,run_id,user)
     results=db.scalars(select(EvaluationResult).where(EvaluationResult.run_id==run.id)).all()
     return {"id":run.id,"status":run.status,"progress":run.progress,"current_case":run.current_case,"total_cases":run.total_cases,"summary":json.loads(run.summary_json),"error":run.error,"dataset_version":run.dataset_version,"model":run.model_name,"prompt_version":run.prompt_version,
         "retriever_config":json.loads(run.retriever_config_json),"build_version":run.build_version,
@@ -299,9 +342,7 @@ def evaluation_detail(run_id:str,db:Session=Depends(get_db),user:User=Depends(ge
 
 @router.post("/evaluations/{run_id}/cancel")
 def cancel_evaluation(run_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    run=db.get(EvaluationRun,run_id)
-    if not run: raise HTTPException(404,"Evaluation not found")
-    workspace_or_404(db,run.workspace_id,user)
+    run=owned_evaluation_run(db,run_id,user)
     if run.status in {"queued","running"}:
         try:
             job=Job.fetch(f"evaluation:{run.id}",connection=job_queue("evaluation").connection)
@@ -312,9 +353,7 @@ def cancel_evaluation(run_id:str,db:Session=Depends(get_db),user:User=Depends(ge
 
 @router.get("/evaluations/{run_id}/export")
 def export_evaluation(run_id:str,format:str="json",db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    run=db.get(EvaluationRun,run_id)
-    if not run: raise HTTPException(404,"Evaluation not found")
-    workspace_or_404(db,run.workspace_id,user)
+    run=owned_evaluation_run(db,run_id,user)
     results=db.scalars(select(EvaluationResult).where(EvaluationResult.run_id==run.id)).all()
     payload={"run":{"id":run.id,"status":run.status,"dataset_id":run.dataset_id,"dataset_version":run.dataset_version,
         "model":run.model_name,"prompt_version":run.prompt_version,"build_version":run.build_version,
@@ -394,8 +433,8 @@ def dataset_version_detail(dataset_id:str,version:int,db:Session=Depends(get_db)
 @router.get("/workspaces/{workspace_id}/evaluations/compare")
 def compare_evaluations(workspace_id:str,run_a:str,run_b:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
     workspace_or_404(db,workspace_id,user)
-    a=db.get(EvaluationRun,run_a);b=db.get(EvaluationRun,run_b)
-    if not a or not b or a.workspace_id!=workspace_id or b.workspace_id!=workspace_id:
+    a=owned_evaluation_run(db,run_a,user);b=owned_evaluation_run(db,run_b,user)
+    if a.workspace_id!=workspace_id or b.workspace_id!=workspace_id:
         raise HTTPException(404,"Evaluation run not found in this workspace")
     sa=json.loads(a.summary_json or "{}");sb=json.loads(b.summary_json or "{}")
     comparison={}

@@ -333,4 +333,7 @@ This is a staged engineering plan, not a claim of production security certificat
 - Harden MCP numeric and document-filter arguments against Python bool-as-int coercion, non-integer values, empty identifiers and oversized filters.
 - Enforce strict integer validation for excerpt page numbers and character limits in the canonical QueryService, so every adapter receives the same boundary checks.
 - Add parameterized MCP and service-level regressions for malformed values.
+- Restrict evaluation-run list, detail, export, cancel and comparison operations to the run creator; workspace membership alone must not disclose persisted answers or source excerpts.
+- Re-check current read access to every source document recorded on a run before returning its results, so later ACL revocation also blocks access.
+- Add HTTP-level regressions proving another workspace member cannot enumerate, inspect, export, cancel or compare a run that contains restricted-document evidence.
 - Continue the acceptance pass across REST, MCP, retrieval evidence, graph traversal and workspace-scoped cleanup. A passing CI suite is necessary but does not replace live deployment verification.
