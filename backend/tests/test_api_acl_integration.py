@@ -1,0 +1,159 @@
+"""HTTP-level regression tests for document/workspace authorization boundaries.
+
+These tests exercise FastAPI routes with a disposable SQLite database. External
+retrieval backends are stubbed only where a route delegates to graph retrieval.
+"""
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
+
+from app.core.database import Base, get_db
+from app.core.security import oauth2_scheme
+from app.models.entities import Chunk, Document, User, Workspace, WorkspaceMember
+from app.main import app
+import app.api.advanced_routes as advanced_routes
+
+
+@pytest.fixture
+def api_context(tmp_path, monkeypatch):
+    # SQLite's in-memory database is connection-scoped. StaticPool keeps one
+    # connection shared by the fixture setup and request-scoped DB sessions.
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+
+    owner = User(id="http-owner", email="owner-http@example.com", password_hash="x")
+    member = User(id="http-member", email="member-http@example.com", password_hash="x")
+    outsider = User(id="http-outsider", email="outsider-http@example.com", password_hash="x")
+    workspace = Workspace(id="http-workspace", owner_id=owner.id, name="HTTP ACL workspace")
+    pdf_path = tmp_path / "shared.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4 test fixture")
+    shared = Document(
+        id="http-shared-doc", workspace_id=workspace.id, uploaded_by=owner.id,
+        filename="shared.pdf", file_path=str(pdf_path), file_hash="1" * 64,
+        status="indexed", access_mode="workspace",
+    )
+    restricted = Document(
+        id="http-restricted-doc", workspace_id=workspace.id, uploaded_by=owner.id,
+        filename="restricted.pdf", file_path=str(pdf_path), file_hash="2" * 64,
+        status="indexed", access_mode="restricted",
+    )
+    with Session(engine) as db:
+        db.add_all([owner, member, outsider, workspace])
+        db.flush()
+        db.add_all([
+            WorkspaceMember(workspace_id=workspace.id, user_id=owner.id, role="owner"),
+            WorkspaceMember(workspace_id=workspace.id, user_id=member.id, role="member"),
+        ])
+        db.add_all([shared, restricted])
+        db.flush()
+        db.add_all([
+            Chunk(id="http-shared-chunk", document_id=shared.id, workspace_id=workspace.id,
+                  text="Shared canonical content", page_number=1),
+            Chunk(id="http-restricted-chunk", document_id=restricted.id, workspace_id=workspace.id,
+                  text="Restricted canonical content", page_number=2),
+        ])
+        db.commit()
+
+    def override_db():
+        with Session(engine) as db:
+            yield db
+
+    def override_user(token=__import__("fastapi").Depends(oauth2_scheme)):
+        with Session(engine) as db:
+            user = db.get(User, token)
+            if user is None:
+                from fastapi import HTTPException
+                raise HTTPException(401, "Invalid authentication credentials")
+            return user
+
+    # Keep HTTP middleware active but isolate its Redis rate-limit dependency.
+    class _RateLimitPipeline:
+        def incr(self, key):
+            return self
+
+        def expire(self, key, seconds):
+            return self
+
+        def execute(self):
+            # Commands are INCR/EXPIRE pairs; all counters remain below limits.
+            return [1, True, 1, True]
+
+    class _RateLimitRedis:
+        def pipeline(self):
+            return _RateLimitPipeline()
+
+    monkeypatch.setattr("app.core.observability.redis_connection", lambda: _RateLimitRedis())
+    app.dependency_overrides[get_db] = override_db
+    from app.core.security import get_current_user
+    app.dependency_overrides[get_current_user] = override_user
+    client = TestClient(app)
+    try:
+        yield {"client": client, "engine": engine, "owner": "http-owner",
+               "member": "http-member", "outsider": "http-outsider", "workspace": "http-workspace"}
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
+
+
+def _headers(user_id):
+    return {"Authorization": f"Bearer {user_id}"}
+
+
+def test_http_document_metadata_and_chunks_hide_restricted_document_from_member(api_context):
+    client = api_context["client"]
+    headers = _headers(api_context["member"])
+
+    assert client.get("/api/v1/documents/http-shared-doc", headers=headers).status_code == 200
+    assert client.get("/api/v1/documents/http-restricted-doc", headers=headers).status_code == 404
+    shared_chunks = client.get("/api/v1/documents/http-shared-doc/chunks", headers=headers)
+    assert shared_chunks.status_code == 200
+    assert [chunk["text"] for chunk in shared_chunks.json()] == ["Shared canonical content"]
+    restricted_chunks = client.get("/api/v1/documents/http-restricted-doc/chunks", headers=headers)
+    assert restricted_chunks.status_code == 404
+
+
+def test_http_preview_enforces_document_acl_and_workspace_membership(api_context):
+    client = api_context["client"]
+    member_headers = _headers(api_context["member"])
+    outsider_headers = _headers(api_context["outsider"])
+
+    shared_preview = client.get("/api/v1/documents/http-shared-doc/preview", headers=member_headers)
+    assert shared_preview.status_code == 200
+    assert shared_preview.headers["content-type"].startswith("application/pdf")
+    assert client.get("/api/v1/documents/http-restricted-doc/preview", headers=member_headers).status_code == 404
+    assert client.get("/api/v1/documents/http-shared-doc/preview", headers=outsider_headers).status_code == 404
+
+
+def test_http_graph_route_scopes_graph_query_to_acl_visible_indexed_documents(api_context, monkeypatch):
+    captured = {}
+
+    def fake_graph_search(workspace_id, names, limit, document_ids, depth):
+        captured["workspace_id"] = workspace_id
+        captured["document_ids"] = document_ids
+        return []
+
+    monkeypatch.setattr(advanced_routes, "graph_search", fake_graph_search)
+    response = api_context["client"].get(
+        f"/api/v1/workspaces/{api_context['workspace']}/graph",
+        headers=_headers(api_context["member"]),
+    )
+
+    assert response.status_code == 200
+    assert captured["workspace_id"] == api_context["workspace"]
+    assert captured["document_ids"] == ["http-shared-doc"]
+
+
+def test_http_graph_route_rejects_non_member_workspace(api_context):
+    response = api_context["client"].get(
+        f"/api/v1/workspaces/{api_context['workspace']}/graph",
+        headers=_headers(api_context["outsider"]),
+    )
+    assert response.status_code == 404

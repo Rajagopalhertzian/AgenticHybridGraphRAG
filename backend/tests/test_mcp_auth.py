@@ -22,6 +22,12 @@ def test_http_bearer_token_is_read_from_request_header(monkeypatch):
     assert mcp_server._bearer_token(ctx) == "http-token"
 
 
+def test_http_request_without_bearer_never_falls_back_to_stdio_token(monkeypatch):
+    monkeypatch.setenv("MCP_ACCESS_TOKEN", "stdio-token")
+    assert mcp_server._bearer_token(_context()) == ""
+    assert mcp_server._bearer_token(_context({"authorization": "Basic abc"})) == ""
+
+
 def test_stdio_token_comes_only_from_server_environment(monkeypatch):
     monkeypatch.setenv("MCP_ACCESS_TOKEN", "stdio-token")
     ctx = SimpleNamespace(request_context=SimpleNamespace(request=None))
