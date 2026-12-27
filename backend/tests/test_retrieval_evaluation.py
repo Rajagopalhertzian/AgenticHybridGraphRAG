@@ -111,3 +111,23 @@ def test_retrieval_evaluator_normalizes_case_id_whitespace(tmp_path):
     dataset.write_text(json.dumps(_minimal_retrieval_case(" case-1 ")) + "\n", encoding="utf-8")
     report = evaluate_retrieval_dataset(dataset)
     assert report["results"][0]["id"] == "case-1"
+
+
+def test_retrieval_evaluator_does_not_count_invalid_required_citation_as_covered(tmp_path):
+    dataset = tmp_path / "invalid-required-citation.jsonl"
+    case = {
+        "id": "invalid-required",
+        "channel": "vector",
+        "relevant_chunk_ids": ["c1"],
+        "retrieved_chunk_ids": ["c1"],
+        "required_citation_labels": ["S1"],
+        "answer_citation_labels": ["S1"],
+        "valid_citation_labels": [],
+    }
+    dataset.write_text(json.dumps(case) + "\n", encoding="utf-8")
+
+    report = evaluate_retrieval_dataset(dataset)
+
+    assert report["metrics"]["citation_precision"] == 0.0
+    assert report["metrics"]["citation_coverage"] == 0.0
+    assert report["results"][0]["invalid_citation_labels"] == ["S1"]
