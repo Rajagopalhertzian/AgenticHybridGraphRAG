@@ -289,3 +289,14 @@ This is a staged engineering plan, not a claim of production security certificat
 - Scope orphan-entity collection to the same workspace; cleanup must never mutate another tenant's graph.
 - Extend the live Neo4j integration test to reuse a document identifier across two workspaces, delete one tenant's chunk, and verify the other tenant's claim remains queryable.
 - Preserve the transactional cleanup outbox and its retry semantics.
+
+
+
+## Phase 21 — Cross-store document deletion lifecycle
+
+**Implementation added; CI verification pending.**
+
+- Replace synchronous best-effort Qdrant/Neo4j deletion in the document DELETE route with durable cleanup-outbox records.
+- Capture every SQL chunk ID across all document generations and enqueue vector plus workspace-scoped graph cleanup in the same SQL transaction as document deletion.
+- Commit the authoritative SQL deletion before attempting source-file removal; never swallow an external index deletion failure without a durable retry record.
+- Add HTTP-level regression coverage asserting document deletion creates both workspace-scoped cleanup tasks with the complete chunk-ID set.

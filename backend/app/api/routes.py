@@ -10,8 +10,7 @@ from app.schemas import RegisterRequest, LoginRequest, TokenResponse, WorkspaceC
 from app.core.config import settings
 from app.services.jobs import enqueue_ingestion
 from app.services.query_service import query_service
-from app.services.graph_store import delete_document_claims
-from app.services.vector_store import delete_document as delete_vectors
+from app.services.cleanup_outbox import add_cleanup_tasks
 
 router = APIRouter()
 
@@ -127,13 +126,27 @@ def remove_document(document_id: str, db: Session = Depends(get_db), user: User 
     if not doc:
         raise HTTPException(404, "Document not found")
     require_document_access(db,doc,user,"write")
-    try: delete_vectors(doc.id)
-    except Exception: pass
-    try: delete_document_claims(doc.id)
-    except Exception: pass
-    if os.path.exists(doc.file_path): os.remove(doc.file_path)
+    # Persist external-store cleanup intent in the same SQL transaction as
+    # document deletion. Qdrant/Neo4j are not part of this transaction, so
+    # best-effort synchronous deletes here could silently strand index data.
+    chunk_ids = db.scalars(
+        select(Chunk.id).where(Chunk.document_id == doc.id)
+    ).all()
+    add_cleanup_tasks(db, doc.id, doc.workspace_id, chunk_ids)
+    file_path = doc.file_path
     audit(db,user,doc.workspace_id,"document.deleted","document",doc.id,{"filename":doc.filename})
-    db.delete(doc); db.commit()
+    db.delete(doc)
+    db.commit()
+
+    # The database deletion is authoritative; remove the source file only
+    # after commit so a SQL rollback cannot leave a live row without its file.
+    try:
+        os.remove(file_path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        # External file cleanup can be retried by the storage maintenance path.
+        pass
     return {"deleted": True}
 
 @router.post("/workspaces/{workspace_id}/chat", response_model=ChatResponse)
