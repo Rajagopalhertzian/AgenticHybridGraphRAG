@@ -27,4 +27,9 @@ def test_evaluation_job_id_uses_rq_safe_characters(monkeypatch):
     job = jobs.enqueue_evaluation("run-123")
 
     assert job.id == "evaluation-run-123"
+    assert job.id == jobs.evaluation_job_id("run-123")
     assert ":" not in job.id
+
+
+def test_evaluation_recovery_uses_same_canonical_job_id():
+    assert jobs.evaluation_job_id("run-123") == "evaluation-run-123"
