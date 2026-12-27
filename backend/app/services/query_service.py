@@ -466,6 +466,8 @@ class QueryService:
         statement = select(Chunk).where(
             Chunk.document_id == document.id,
             Chunk.workspace_id == document.workspace_id,
+            (Chunk.generation_id == document.active_generation_id)
+            if document.active_generation_id else Chunk.generation_id.is_(None),
         )
         if page_number is not None:
             statement = statement.where(Chunk.page_number == page_number)
@@ -553,6 +555,9 @@ class QueryService:
                 not document
                 or document.workspace_id != workspace_id
                 or document.status != "indexed"
+                or (chunk.generation_id != document.active_generation_id)
+                if document.active_generation_id
+                else (chunk.generation_id is not None)
             ):
                 continue
             try:
@@ -596,6 +601,9 @@ class QueryService:
                 or chunk.document_id != document.id
                 or document.workspace_id != workspace_id
                 or document.status != "indexed"
+                or (chunk.generation_id != document.active_generation_id)
+                if document.active_generation_id
+                else (chunk.generation_id is not None)
             ):
                 continue
             try:
