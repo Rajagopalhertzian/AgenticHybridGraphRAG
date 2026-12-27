@@ -173,5 +173,16 @@ def chat(
 
 @router.get("/conversations")
 def conversations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    rows = db.scalars(select(Conversation).where(Conversation.user_id == user.id).order_by(Conversation.created_at.desc())).all()
+    # Conversation ownership does not preserve access to a workspace after
+    # membership is revoked. Keep this cross-workspace listing aligned with
+    # the workspace-scoped list and conversation-detail authorization.
+    rows = db.scalars(
+        select(Conversation)
+        .join(WorkspaceMember, WorkspaceMember.workspace_id == Conversation.workspace_id)
+        .where(
+            Conversation.user_id == user.id,
+            WorkspaceMember.user_id == user.id,
+        )
+        .order_by(Conversation.created_at.desc())
+    ).all()
     return [{"id": c.id, "workspace_id": c.workspace_id, "title": c.title} for c in rows]
