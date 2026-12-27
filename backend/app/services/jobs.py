@@ -12,6 +12,10 @@ def redis_connection():
 def job_queue(name: str = "hybridgraphrag"):
     return Queue(name, connection=redis_connection(), default_timeout=settings.job_timeout_seconds)
 
+def evaluation_job_id(run_id: str) -> str:
+    """Return the canonical RQ ID used by both dispatch and recovery."""
+    return f"evaluation-{run_id}"
+
 def enqueue_ingestion(document_id: str, *, retry: bool = False):
     queue = job_queue("ingestion")
     return queue.enqueue(
@@ -25,6 +29,6 @@ def enqueue_ingestion(document_id: str, *, retry: bool = False):
 def enqueue_evaluation(run_id: str):
     return job_queue("evaluation").enqueue(
         "app.worker.process_evaluation_job", run_id,
-        job_id=f"evaluation-{run_id}", job_timeout=settings.evaluation_timeout_seconds,
+        job_id=evaluation_job_id(run_id), job_timeout=settings.evaluation_timeout_seconds,
         result_ttl=86400, failure_ttl=604800,
     )
