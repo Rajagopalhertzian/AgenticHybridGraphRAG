@@ -48,7 +48,7 @@ def _resolve_or_create_entity(session, workspace_id: str, name: str, entity_type
     """Resolve a unique legacy/current identity or create one; fail closed on collisions."""
     key = canonical_entity_key(name)
     result = session.run(
-        'MATCH (e:Entity {workspace_id:$ws}) '
+        'OPTIONAL MATCH (e:Entity {workspace_id:$ws}) '
         'WHERE e.canonical_key=$key OR '
         '(e.canonical_key IS NULL AND toLower(e.canonical_name)=toLower($name)) '
         'WITH collect(e) AS candidates '
