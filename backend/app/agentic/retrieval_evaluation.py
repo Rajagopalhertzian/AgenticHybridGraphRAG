@@ -45,6 +45,7 @@ def evaluate_retrieval_dataset(dataset_path: str | Path, *, k: int = 5) -> dict[
     results: list[dict[str, Any]] = []
     channel_results: dict[str, list[dict[str, float]]] = defaultdict(list)
     aggregate: dict[str, list[float]] = defaultdict(list)
+    seen_case_ids: set[str] = set()
 
     with path.open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
@@ -60,8 +61,18 @@ def evaluate_retrieval_dataset(dataset_path: str | Path, *, k: int = 5) -> dict[
                         "valid_citation_labels"}
             if not isinstance(case, dict) or not required.issubset(case):
                 raise ValueError(f"Missing required fields at line {line_number}")
+            unknown = set(case) - required
+            if unknown:
+                fields = ", ".join(sorted(unknown))
+                raise ValueError(f"Unknown fields at line {line_number}: {fields}")
 
-            case_id = str(case["id"])
+            raw_case_id = case["id"]
+            if not isinstance(raw_case_id, str) or not raw_case_id.strip():
+                raise ValueError(f"id must be a non-empty string at line {line_number}")
+            case_id = raw_case_id.strip()
+            if case_id in seen_case_ids:
+                raise ValueError(f"id must be unique after normalization at line {line_number}")
+            seen_case_ids.add(case_id)
             channel = case["channel"]
             if not isinstance(channel, str) or not channel:
                 raise ValueError(f"channel must be a non-empty string for case {case_id}")
