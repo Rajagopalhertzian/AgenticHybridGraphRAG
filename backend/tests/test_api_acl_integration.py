@@ -14,7 +14,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
-from app.models.entities import (Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask,\n    GoldenDataset, EvaluationRun, EvaluationResult, DocumentPermission)
+from app.models.entities import (Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask,
+    GoldenDataset, EvaluationRun, EvaluationResult, DocumentPermission)
 from app.main import app
 import app.api.advanced_routes as advanced_routes
 import app.api.routes as api_routes
