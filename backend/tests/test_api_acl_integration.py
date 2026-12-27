@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
 from app.models.entities import (Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask,
-    GoldenDataset, EvaluationRun, EvaluationResult, DocumentPermission, AuditEvent)
+    GoldenDataset, EvaluationRun, EvaluationResult, DocumentPermission, AuditEvent, Conversation, Message)
 from app.main import app
 import app.api.advanced_routes as advanced_routes
 import app.api.routes as api_routes
@@ -450,3 +450,58 @@ def test_workspace_audit_is_restricted_to_workspace_owners_and_admins(api_contex
     admin_response = client.get(audit_url, headers=member_headers)
     assert admin_response.status_code == 200
     assert any(row["resource_id"] == "http-restricted-doc" for row in admin_response.json())
+
+
+def test_conversation_list_hides_owned_conversations_after_workspace_membership_revocation(api_context):
+    with Session(api_context["engine"]) as db:
+        departed_workspace = Workspace(
+            id="http-departed-workspace",
+            owner_id=api_context["owner"],
+            name="Former workspace",
+        )
+        db.add(departed_workspace)
+        db.flush()
+        db.add(WorkspaceMember(
+            workspace_id=departed_workspace.id,
+            user_id=api_context["member"],
+            role="member",
+        ))
+        db.add_all([
+            Conversation(
+                id="http-current-conversation",
+                workspace_id=api_context["workspace"],
+                user_id=api_context["member"],
+                title="Current workspace conversation",
+            ),
+            Conversation(
+                id="http-departed-conversation",
+                workspace_id=departed_workspace.id,
+                user_id=api_context["member"],
+                title="Former workspace private title",
+            ),
+        ])
+        db.flush()
+        db.add(Message(
+            id="http-departed-message",
+            conversation_id="http-departed-conversation",
+            role="assistant",
+            content="Former workspace content",
+        ))
+        db.flush()
+        membership = db.query(WorkspaceMember).filter_by(
+            workspace_id=departed_workspace.id,
+            user_id=api_context["member"],
+        ).one()
+        db.delete(membership)
+        db.commit()
+
+    response = api_context["client"].get(
+        "/api/v1/conversations",
+        headers=_headers(api_context["member"]),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert [item["id"] for item in payload] == ["http-current-conversation"]
+    assert "Former workspace private title" not in response.text
+    assert "http-departed-workspace" not in response.text
