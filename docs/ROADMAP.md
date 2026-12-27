@@ -1,22 +1,22 @@
 # Roadmap
 
-## Included now
-- FastAPI application, initial JWT auth and workspace owner membership
-- PDF upload, page extraction and chunking
-- FastEmbed embeddings and Qdrant dense search
-- BM25 lexical search and RRF fusion
-- Groq grounded generation
-- Optional Neo4j claim extraction/storage
-- React starter UI and Docker Compose
+## Implemented foundations
+- FastAPI application, JWT authentication, workspace membership and document ACLs.
+- PDF ingestion, parsing, chunking, embeddings, Qdrant dense retrieval and BM25/RRF hybrid retrieval.
+- Optional Neo4j claim extraction and graph retrieval.
+- React UI and Docker Compose development stack.
+- Durable worker dispatch and recoverable ingestion/evaluation job handling.
+- Durable document index generations with active-generation filtering and staged activation. Cross-store writes use compensating cleanup rather than distributed transactions.
+- Transactional cleanup outbox with retry/backoff, expired-lease recovery and dead-letter state.
+- Workspace-admin cleanup health, task inspection and audited dead-letter replay.
+- Retention-safe generation garbage collection: active generations are excluded; external cleanup is persisted before SQL history is purged; pending/dead cleanup blocks deletion.
 
-## Next milestones
-1. Durable Modal worker dispatch and recoverable job ledger.
-2. LlamaParse adapter, OCR and parser fallback.
-3. Alembic migrations and full organization/member management.
-4. Durable document index generations with active-generation filtering and staged activation (implemented; cross-store writes remain compensating rather than distributed-atomic).\n5. Transactional cleanup outbox with retry/backoff, expired-lease recovery and dead-letter state (implemented; operator alerting and dead-letter administration remain follow-up work).
-6. Typed graph ontology, entity resolution and safe traversal templates.
-7. Leiden community detection and versioned community reports.
-8. Adaptive query routing and global GraphRAG map-reduce.
-9. Citation validation, graph explorer and full conversation APIs.
-10. RAGAS/custom benchmark, Langfuse and Prometheus.
-11. Security hardening and Modal deployment validation.
+## Remaining milestones
+1. LlamaParse adapter, OCR and parser fallback.
+2. Full organization/member management and production migration review.
+3. Typed graph ontology, entity resolution and safe traversal templates.
+4. Leiden community detection and versioned community reports.
+5. Adaptive query routing and global GraphRAG map-reduce.
+6. Citation validation, graph explorer and full conversation APIs.
+7. RAGAS/custom benchmark, Langfuse and Prometheus.
+8. Security hardening, load testing and Modal deployment validation.
