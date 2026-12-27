@@ -541,3 +541,51 @@ def retry_cleanup_operation(
         # The pending outbox row is durable and startup recovery will enqueue it.
         pass
     return {"id": task.id, "status": task.status, "attempts": task.attempts}
+
+
+
+@router.get("/workspaces/{workspace_id}/ops/retention")
+def preview_generation_retention(
+    workspace_id: str,
+    retention_days: int = 30,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_workspace_admin(db, workspace_id, user)
+    if retention_days < 1 or retention_days > 3650:
+        raise HTTPException(422, "retention_days must be between 1 and 3650")
+    from app.services.generation_retention import collect_retired_generations
+    return collect_retired_generations(
+        db, retention_days=retention_days, limit=limit,
+        workspace_id=workspace_id, dry_run=True,
+    )
+
+
+@router.post("/workspaces/{workspace_id}/ops/retention/collect")
+def collect_workspace_generations(
+    workspace_id: str,
+    retention_days: int = 30,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_workspace_admin(db, workspace_id, user)
+    if retention_days < 1 or retention_days > 3650:
+        raise HTTPException(422, "retention_days must be between 1 and 3650")
+    from app.services.generation_retention import collect_retired_generations
+    result = collect_retired_generations(
+        db, retention_days=retention_days, limit=limit,
+        workspace_id=workspace_id, dry_run=False,
+    )
+    audit(db, user, workspace_id, "index_generation.retention_collected",
+          "workspace", workspace_id, result)
+    db.commit()
+    if result["cleanup_tasks_created"]:
+        try:
+            from app.services.jobs import enqueue_cleanup_outbox
+            enqueue_cleanup_outbox()
+        except Exception:
+            # Cleanup intent is durable; startup maintenance will recover it.
+            pass
+    return result
