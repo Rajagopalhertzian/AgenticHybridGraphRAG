@@ -32,3 +32,13 @@ def enqueue_evaluation(run_id: str):
         job_id=evaluation_job_id(run_id), job_timeout=settings.evaluation_timeout_seconds,
         result_ttl=86400, failure_ttl=604800,
     )
+
+def enqueue_cleanup_outbox():
+    """Queue a bounded sweep; duplicate sweeps are safe because tasks are leased."""
+    return job_queue("maintenance").enqueue(
+        "app.worker.process_cleanup_outbox_job",
+        job_id=f"cleanup-outbox-{uuid.uuid4().hex}",
+        job_timeout=300,
+        result_ttl=3600,
+        failure_ttl=86400,
+    )
