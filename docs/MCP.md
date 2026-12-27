@@ -57,13 +57,23 @@ Tokens expire according to `ACCESS_TOKEN_EXPIRE_MINUTES`; obtain a new REST logi
 
 ## Host and origin allowlists
 
-Set `MCP_ALLOWED_HOSTS` to a comma-separated list of exact Host header values and optional `:*` port patterns. Local defaults are:
+Set `MCP_ALLOWED_HOSTS` to a comma-separated list of explicit Host header values. Development defaults include local hosts and the SDK-supported `hostname:*` port pattern:
 
 ```env
-MCP_ALLOWED_HOSTS=localhost,localhost:*,127.0.0.1,127.0.0.1:*,api.example.com
+MCP_ALLOWED_HOSTS=localhost,localhost:*,127.0.0.1,127.0.0.1:*,testserver,testserver:*
 ```
 
-For a deployed API, replace `api.example.com` with the actual public hostname. Browser-based MCP clients must also have their origin included in `CORS_ORIGINS`; the MCP transport uses that same origin allowlist. Requests without an Origin header are accepted, as is typical for native MCP clients.
+For a deployed API, configure the exact public API hostname (and port only when non-default), for example:
+
+```env
+ENVIRONMENT=production
+MCP_ALLOWED_HOSTS=api.example.com
+CORS_ORIGINS=https://app.example.com
+```
+
+Production configuration rejects wildcard ports, loopback IPs, localhost/test hosts, malformed host values and non-HTTPS browser origins. Do not copy the development host list into production. If the service is exposed on a non-default public port, include that exact port, such as `api.example.com:8443`.
+
+Browser-based MCP clients must also have their origin included in `CORS_ORIGINS`; the MCP transport uses that same validated origin allowlist. Requests without an Origin header are accepted by the transport for native MCP clients; Host validation remains enabled independently.
 
 ## Tools
 
@@ -94,4 +104,4 @@ For stdio, use the host environment overrides above and launch `python -m app.mc
 - General REST login tokens are rejected by MCP; workspace-scoped MCP tokens are rejected by REST.
 - Retrieved text is rebuilt from canonical SQL chunk records, not trusted from vector-store payloads.
 - Tool output is bounded; no arbitrary SQL, shell, filesystem, URL-fetch, write or administrative tools are registered.
-- The MCP endpoint is not a replacement for TLS, secret management, reverse-proxy controls or deployment-specific network policy.
+- Host and Origin allowlists defend the MCP transport boundary; they do not replace TLS, secret management, trusted reverse-proxy configuration or network policy.
