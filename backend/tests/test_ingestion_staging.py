@@ -54,14 +54,10 @@ def _mock_pipeline(monkeypatch):
 def test_failed_reindex_preserves_previous_sql_chunks_and_index(monkeypatch):
     engine, db, document_id, old_chunk_id = _indexed_document()
     _mock_pipeline(monkeypatch)
-    cleaned = []
-
     def fail_upsert(*args):
         raise RuntimeError("vector write failed")
 
     monkeypatch.setattr(ingestion, "upsert_chunks", fail_upsert)
-    monkeypatch.setattr(ingestion, "delete_chunks", lambda ids: cleaned.extend(ids))
-    monkeypatch.setattr(ingestion, "delete_document_claims", lambda *args: None)
     try:
         try:
             ingestion.process_document(db, document_id)
@@ -88,14 +84,7 @@ def test_failed_reindex_preserves_previous_sql_chunks_and_index(monkeypatch):
 def test_successful_reindex_activates_new_chunks_then_retires_old(monkeypatch):
     engine, db, document_id, old_chunk_id = _indexed_document()
     _mock_pipeline(monkeypatch)
-    retired_vectors = []
-    retired_graph_chunks = []
     monkeypatch.setattr(ingestion, "upsert_chunks", lambda *args: None)
-    monkeypatch.setattr(ingestion, "delete_chunks", lambda ids: retired_vectors.extend(ids))
-    monkeypatch.setattr(
-        ingestion, "delete_document_claims",
-        lambda doc_id, ids=None: retired_graph_chunks.extend(ids or []),
-    )
     try:
         ingestion.process_document(db, document_id)
         document = db.get(Document, document_id)
