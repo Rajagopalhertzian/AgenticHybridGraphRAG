@@ -10,7 +10,7 @@ from app.models.entities import Document, EvaluationRun, IndexCleanupTask
 from sqlalchemy import select, or_
 from rq.job import Job
 from app.services.jobs import job_queue, enqueue_ingestion, enqueue_evaluation, evaluation_job_id
-from app.core.observability import observability_middleware, rate_limit_middleware, metrics_response
+from app.core.observability import observability_middleware, rate_limit_middleware, security_headers_middleware, metrics_response
 from app.models import entities
 from app.api.routes import router
 from app.api.advanced_routes import router as advanced_router
@@ -77,6 +77,7 @@ async def lifespan(app: FastAPI):
 
 app=FastAPI(title=settings.app_name,version="0.2.0",lifespan=lifespan)
 app.middleware("http")(observability_middleware)
+app.middleware("http")(security_headers_middleware)
 app.middleware("http")(rate_limit_middleware)
 app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in settings.cors_origins.split(",") if x.strip()],allow_credentials=True,
     allow_methods=["*"],allow_headers=["*"])
