@@ -96,3 +96,25 @@ def test_outbox_moves_permanently_failing_task_to_dead_letter(monkeypatch):
     finally:
         db.close()
         engine.dispose()
+
+
+def test_outbox_reclaims_expired_processing_lease(monkeypatch):
+    engine, db = _db()
+    deleted = []
+    monkeypatch.setattr(cleanup_outbox, "delete_chunks", lambda ids: deleted.extend(ids))
+    try:
+        task_id = _task(db)
+        task = db.get(IndexCleanupTask, task_id)
+        task.status = "processing"
+        task.locked_at = datetime.now(timezone.utc) - timedelta(minutes=11)
+        db.commit()
+
+        result = cleanup_outbox.process_cleanup_outbox(db)
+        task = db.get(IndexCleanupTask, task_id)
+        assert result["completed"] == 1
+        assert task.status == "completed"
+        assert task.attempts == 1
+        assert deleted == ["chunk-1", "chunk-2"]
+    finally:
+        db.close()
+        engine.dispose()
