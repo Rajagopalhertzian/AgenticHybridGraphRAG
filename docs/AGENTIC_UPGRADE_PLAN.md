@@ -253,3 +253,17 @@ This is a staged engineering plan, not a claim of production security certificat
 - Remaining operator acceptance: deploy the current main commit; apply migrations; confirm API and worker health; run the smoke-check script against the deployment with AGENTIC_HYBRID_GRAPHRAG_TOKEN; verify MCP bearer token and allowed-host/origin settings; perform evidence-backed REST chat and read-only MCP checks in a non-production workspace; validate Redis lease heartbeat with multiple API workers.
 - Phase 5 live deployment and multi-worker checks are prerequisites for final release sign-off. No production deployment URL or live runtime access is configured here, so these checks remain pending rather than being marked passed.
 - CI does not prove production security, multi-worker lease behavior, retrieval quality, model grounding, provider billing accuracy or deployment availability; those require live, representative validation.
+
+
+## Phase 18 — Ontology-aware safe graph traversal
+
+**Implementation added; CI verification pending.**
+
+- Introduced deterministic traversal limits: depth 1–3, result count 1–50, up to 10 normalized entity terms, and bounded explicit document filters.
+- Graph search uses a fixed Neo4j relationship pattern; user-controlled terms and document identifiers are passed as parameters, not interpolated into Cypher.
+- Direct claims are explicitly scoped to the target workspace and document ACL set supplied by QueryService.
+- Expanded paths require every path node to belong to the target workspace and every claim on the path to belong to the authorized document set. Empty ACL scopes return without opening Neo4j.
+- Expansion is capped at three claim hops and results are deduplicated and bounded.
+- Added unit coverage for request policy boundaries and mocked query construction, including workspace/document filters and injection-shaped entity terms.
+- QueryService continues to validate graph evidence against canonical SQL document/chunk state and the user's read permission before evidence reaches generation.
+- Live Neo4j ACL/path integration testing remains a deployment acceptance item; CI query-mock tests do not prove live database behavior.
