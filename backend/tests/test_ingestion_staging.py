@@ -25,8 +25,15 @@ def _indexed_document():
         file_hash="a" * 64, status="indexed", stage="indexed", progress=100,
     )
     session.add(document); session.flush()
+    old_generation = IndexGeneration(
+        document_id=document.id, workspace_id=workspace.id,
+        status="active", chunk_count=1,
+    )
+    session.add(old_generation); session.flush()
+    document.active_generation_id = old_generation.id
     old_chunk = Chunk(
         document_id=document.id, workspace_id=workspace.id,
+        generation_id=old_generation.id,
         text="previous indexed content", page_number=1,
     )
     session.add(old_chunk); session.commit()
@@ -64,7 +71,8 @@ def test_failed_reindex_preserves_previous_sql_chunks_and_index(monkeypatch):
         chunks = db.scalars(select(Chunk).where(Chunk.document_id == document_id)).all()
         assert document.status == "indexed"
         assert document.stage == "reindex_failed"
-        assert document.active_generation_id is None
+        assert document.active_generation_id is not None
+        assert db.get(IndexGeneration, document.active_generation_id).status == "active"
         assert [chunk.id for chunk in chunks] == [old_chunk_id]
         failed = db.scalars(select(IndexGeneration).where(IndexGeneration.document_id == document_id)).all()
         assert len(failed) == 1 and failed[0].status == "failed"
