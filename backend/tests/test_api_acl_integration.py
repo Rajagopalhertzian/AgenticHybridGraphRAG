@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
-from app.models.entities import (Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask,\n    GoldenDataset, EvaluationRun, EvaluationResult)
+from app.models.entities import (Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask,\n    GoldenDataset, EvaluationRun, EvaluationResult, DocumentPermission)
 from app.main import app
 import app.api.advanced_routes as advanced_routes
 import app.api.routes as api_routes
@@ -303,3 +303,39 @@ def test_evaluation_runs_are_private_to_creator_and_require_current_source_acces
     owner_detail = client.get(detail_url, headers=owner_headers)
     assert owner_detail.status_code == 200
     assert "PRIVATE RESTRICTED EVIDENCE" in owner_detail.text
+
+    # A run creator who later loses access to one of its source documents
+    # must not retain access to persisted evaluation excerpts.
+    with Session(api_context["engine"]) as db:
+        db.add(DocumentPermission(
+            document_id="http-restricted-doc",
+            user_id=api_context["member"],
+            permission="read",
+        ))
+        member_dataset = GoldenDataset(
+            id="http-member-eval-dataset",
+            workspace_id=api_context["workspace"],
+            created_by=api_context["member"],
+            name="Member restricted evaluation",
+        )
+        db.add(member_dataset)
+        db.flush()
+        db.add(EvaluationRun(
+            id="http-member-eval",
+            workspace_id=api_context["workspace"],
+            dataset_id=member_dataset.id,
+            created_by=api_context["member"],
+            status="completed",
+            document_ids_json=json.dumps(["http-restricted-doc"]),
+        ))
+        db.commit()
+
+    member_detail_url = "/api/v1/evaluations/http-member-eval"
+    assert client.get(member_detail_url, headers=member_headers).status_code == 200
+    with Session(api_context["engine"]) as db:
+        db.query(DocumentPermission).filter_by(
+            document_id="http-restricted-doc",
+            user_id=api_context["member"],
+        ).delete()
+        db.commit()
+    assert client.get(member_detail_url, headers=member_headers).status_code == 404
