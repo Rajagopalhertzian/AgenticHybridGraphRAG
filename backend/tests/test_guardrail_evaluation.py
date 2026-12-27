@@ -9,8 +9,8 @@ from app.agentic.guardrail_evaluation import evaluate_guardrail_dataset
 def test_golden_guardrail_dataset_is_reproducible():
     dataset = Path(__file__).resolve().parents[1] / "evaluation" / "golden_guardrails.jsonl"
     report = evaluate_guardrail_dataset(dataset)
-    assert report["total_cases"] == 12
-    assert report["passed_cases"] == 12
+    assert report["total_cases"] == 13
+    assert report["passed_cases"] == 13
     assert report["failed_cases"] == 0
     assert report["metrics"]["exact_match_accuracy"] == 1.0
 
