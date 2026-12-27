@@ -453,10 +453,14 @@ class QueryService:
         self, db: Session, *, user: User, workspace_id: str, document_id: str,
         page_number: int | None = None, max_chars: int = 3000,
     ) -> dict:
-        if max_chars < 1 or max_chars > 5000:
-            raise HTTPException(400, "max_chars must be between 1 and 5000")
-        if page_number is not None and page_number < 1:
-            raise HTTPException(400, "page_number must be positive")
+        # Reject bool explicitly: bool is an int subclass and otherwise passes
+        # numeric range checks (True == 1).
+        if type(max_chars) is not int or not 1 <= max_chars <= 5000:
+            raise HTTPException(400, "max_chars must be an integer between 1 and 5000")
+        if page_number is not None and (
+            type(page_number) is not int or page_number < 1
+        ):
+            raise HTTPException(400, "page_number must be a positive integer")
         self._require_workspace(db, workspace_id, user)
         document = db.get(Document, document_id)
         if not document or document.workspace_id != workspace_id:
