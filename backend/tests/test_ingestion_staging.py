@@ -75,7 +75,7 @@ def test_failed_reindex_preserves_previous_sql_chunks_and_index(monkeypatch):
         assert db.get(IndexGeneration, document.active_generation_id).status == "active"
         assert [chunk.id for chunk in chunks] == [old_chunk_id]
         failed = db.scalars(select(IndexGeneration).where(IndexGeneration.document_id == document_id)).all()
-        assert len(failed) == 1 and failed[0].status == "failed"
+        assert sorted(item.status for item in failed) == ["active", "failed"]
         assert old_chunk_id not in cleaned
         assert len(cleaned) == 1
     finally:
