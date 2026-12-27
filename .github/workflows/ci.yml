@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
         working-directory: backend
-      - run: python -m compileall -q app
+      - run: python -m compileall -q app scripts
         working-directory: backend
       - run: pytest tests -q
         working-directory: backend

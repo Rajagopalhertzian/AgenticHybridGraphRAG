@@ -87,11 +87,15 @@ def graph_search(workspace_id: str, entity_names: list[str], limit: int = 20,
     finally:
         driver.close()
 
-def delete_document_claims(document_id: str):
+def delete_document_claims(document_id: str, chunk_ids: list[str] | None = None):
     driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password))
     try:
         with driver.session() as session:
-            session.run('MATCH (c:Claim {document_id:$id}) DETACH DELETE c', id=document_id)
+            if chunk_ids is None:
+                session.run('MATCH (c:Claim {document_id:$id}) DETACH DELETE c', id=document_id)
+            elif chunk_ids:
+                session.run('MATCH (c:Claim {document_id:$id}) WHERE c.chunk_id IN $chunk_ids DETACH DELETE c',
+                            id=document_id, chunk_ids=chunk_ids)
             session.run('MATCH (e:Entity) WHERE NOT (e)-[:SUBJECT_OF|OBJECT_OF]-() DETACH DELETE e')
     finally:
         driver.close()
