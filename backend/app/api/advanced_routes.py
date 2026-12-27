@@ -46,6 +46,19 @@ def workspace_or_404(db, workspace_id, user):
     if not member: raise HTTPException(404,"Workspace not found")
     return db.get(Workspace,workspace_id)
 
+def require_workspace_admin(db, workspace_id, user):
+    """Allow security-audit access only to workspace owners and admins."""
+    workspace = workspace_or_404(db, workspace_id, user)
+    member = db.scalar(select(WorkspaceMember).where(
+        WorkspaceMember.workspace_id == workspace_id,
+        WorkspaceMember.user_id == user.id,
+    ))
+    if not workspace or (
+        workspace.owner_id != user.id and (not member or member.role not in {"owner", "admin"})
+    ):
+        raise HTTPException(403, "Workspace owner or admin role required")
+    return workspace
+
 def owned_document(db, document_id, user):
     doc=db.get(Document,document_id)
     if not doc: raise HTTPException(404,"Document not found")
@@ -456,7 +469,7 @@ def revoke_document_permission(document_id:str,target_user_id:str,db:Session=Dep
 
 @router.get("/workspaces/{workspace_id}/audit")
 def workspace_audit(workspace_id:str,limit:int=100,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    workspace_or_404(db,workspace_id,user)
+    require_workspace_admin(db,workspace_id,user)
     rows=db.scalars(select(AuditEvent).where(AuditEvent.workspace_id==workspace_id).order_by(AuditEvent.created_at.desc()).limit(max(1,min(limit,500)))).all()
     return [{"id":e.id,"user_id":e.user_id,"action":e.action,"resource_type":e.resource_type,"resource_id":e.resource_id,
         "metadata":json.loads(e.metadata_json),"created_at":e.created_at} for e in rows]
