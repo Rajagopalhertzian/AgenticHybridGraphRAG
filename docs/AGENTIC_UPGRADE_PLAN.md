@@ -113,6 +113,7 @@ CI uses Node.js 24-compatible GitHub Actions releases (`checkout@v5`, `setup-nod
 
 - Add baseline HTTP response headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and restrictive Permissions-Policy) through application middleware, with regression coverage. This does not claim TLS enforcement, HSTS, or a Content Security Policy; those require confirmed reverse-proxy and frontend deployment contracts.
 - CORS hardening: validate explicit HTTP(S) origins, reject wildcard/null/path/credential origins, require HTTPS non-local origins in production, and restrict browser methods to GET/POST/PATCH/DELETE and headers to Authorization/Content-Type. MCP allowed origins are derived from the same validated origin list. Regression tests reject unapproved methods and headers.
+- MCP host hardening: validate comma-separated host/IP allowlists, normalize and deduplicate entries, reject malformed host/port values, and reject wildcard-port or loopback/test hosts in production. Document exact-host deployment configuration and add settings regression coverage.
 - Next: document and test trusted-proxy boundaries; verify production migration entrypoint and startup recovery; exercise readiness and worker/Redis lease behavior under a live multi-worker deployment.
 - Operational acceptance remains separate from CI: run authenticated REST and read-only MCP smoke tests against the deployed service, verify migrations and dependency health, and test tenant isolation and lease renewal across API workers.
 
