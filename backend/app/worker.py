@@ -32,12 +32,20 @@ def process_cleanup_outbox_job():
     db = SessionLocal()
     try:
         result = process_cleanup_outbox(db, limit=100)
+        from app.services.generation_retention import collect_retired_generations
+        retention = collect_retired_generations(db, limit=100)
+        result["retention"] = retention
         if result["retrying"]:
             from app.services.jobs import enqueue_cleanup_outbox
             enqueue_cleanup_outbox(result["next_retry_seconds"] or 30)
-        elif result["completed"] >= 100:
+        elif result["completed"] >= 100 or result["retention"]["cleanup_tasks_created"]:
             from app.services.jobs import enqueue_cleanup_outbox
             enqueue_cleanup_outbox()
+        else:
+            # A daily maintenance sweep enforces retention even when no ingestion
+            # or cleanup event occurs to wake the worker.
+            from app.services.jobs import enqueue_cleanup_outbox
+            enqueue_cleanup_outbox(86400)
         return result
     finally:
         db.close()

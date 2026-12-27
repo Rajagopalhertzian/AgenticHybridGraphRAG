@@ -54,8 +54,9 @@ async def lifespan(app: FastAPI):
                 )
             ).limit(1)
         )
-        if pending_cleanup:
-            enqueue_cleanup_outbox()
+        # A maintenance sweep also enforces generation retention; the worker
+        # reschedules the next daily sweep after completion.
+        enqueue_cleanup_outbox()
     except Exception as exc:
         app.state.cleanup_recovery_error=str(exc)[:300]
     try:
