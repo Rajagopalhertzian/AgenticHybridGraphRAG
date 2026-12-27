@@ -118,15 +118,35 @@ def graph_search(workspace_id: str, entity_names: list[str], limit: int = 20,
     finally:
         driver.close()
 
-def delete_document_claims(document_id: str, chunk_ids: list[str] | None = None):
-    driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password))
+def delete_document_claims(
+    workspace_id: str, document_id: str, chunk_ids: list[str] | None = None
+):
+    """Delete graph claims and orphan entities only inside one workspace."""
+    if not isinstance(workspace_id, str) or not workspace_id.strip():
+        raise ValueError("workspace_id must be a non-empty string")
+    if not isinstance(document_id, str) or not document_id.strip():
+        raise ValueError("document_id must be a non-empty string")
+
+    driver = GraphDatabase.driver(
+        settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password)
+    )
     try:
         with driver.session() as session:
             if chunk_ids is None:
-                session.run('MATCH (c:Claim {document_id:$id}) DETACH DELETE c', id=document_id)
+                session.run(
+                    "MATCH (c:Claim {workspace_id:$ws, document_id:$id}) DETACH DELETE c",
+                    ws=workspace_id, id=document_id,
+                )
             elif chunk_ids:
-                session.run('MATCH (c:Claim {document_id:$id}) WHERE c.chunk_id IN $chunk_ids DETACH DELETE c',
-                            id=document_id, chunk_ids=chunk_ids)
-            session.run('MATCH (e:Entity) WHERE NOT (e)-[:SUBJECT_OF|OBJECT_OF]-() DETACH DELETE e')
+                session.run(
+                    "MATCH (c:Claim {workspace_id:$ws, document_id:$id}) "
+                    "WHERE c.chunk_id IN $chunk_ids DETACH DELETE c",
+                    ws=workspace_id, id=document_id, chunk_ids=chunk_ids,
+                )
+            session.run(
+                "MATCH (e:Entity {workspace_id:$ws}) "
+                "WHERE NOT (e)-[:SUBJECT_OF|OBJECT_OF]-() DETACH DELETE e",
+                ws=workspace_id,
+            )
     finally:
         driver.close()

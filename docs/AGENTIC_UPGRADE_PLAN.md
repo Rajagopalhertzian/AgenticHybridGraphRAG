@@ -278,3 +278,14 @@ This is a staged engineering plan, not a claim of production security certificat
 - The same test seeds a restricted-document edge and a second workspace with a colliding entity name, asserting neither restricted evidence nor cross-workspace claims appear in results.
 - Test data uses unique workspace/document identifiers and is removed in a cleanup path; local test runs remain opt-in via NEO4J_INTEGRATION_TESTS=1.
 - This validates live Neo4j query behavior in CI; it does not replace deployed-environment ACL, credential, backup, or multi-worker acceptance.
+
+
+## Phase 20 — Workspace-scoped graph cleanup
+
+**Implementation added; CI verification pending.**
+
+- Require workspace identity for graph cleanup operations and pass the outbox task's workspace ID into Neo4j deletion.
+- Scope claim deletion by both workspace ID and document ID, including chunk-level cleanup.
+- Scope orphan-entity collection to the same workspace; cleanup must never mutate another tenant's graph.
+- Extend the live Neo4j integration test to reuse a document identifier across two workspaces, delete one tenant's chunk, and verify the other tenant's claim remains queryable.
+- Preserve the transactional cleanup outbox and its retry semantics.

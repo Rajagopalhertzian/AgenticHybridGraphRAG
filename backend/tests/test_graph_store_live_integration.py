@@ -9,7 +9,7 @@ import uuid
 import pytest
 
 from app.core.config import settings
-from app.services.graph_store import graph_search, store_claims
+from app.services.graph_store import delete_document_claims, graph_search, store_claims
 
 pytestmark = pytest.mark.skipif(
     os.getenv("NEO4J_INTEGRATION_TESTS") != "1",
@@ -75,6 +75,29 @@ def test_live_traversal_enforces_workspace_and_document_acl():
         assert all(row[3] == allowed_doc for row in triples)
         assert not any(row[2] == "Delta" for row in triples)
         assert not any(row[1] == "CROSSES_TENANT" for row in triples)
+
+        # Reusing a document identifier across workspaces must not make cleanup
+        # in one workspace delete the other workspace's claims or entities.
+        shared_doc = f"it-shared-doc-{suffix}"
+        assert store_claims(
+            workspace_id, shared_doc, f"chunk-shared-a-{suffix}",
+            [{"subject": "Shared", "predicate": "OWNS", "object": "WorkspaceA"}],
+        )[1] == 1
+        assert store_claims(
+            other_workspace_id, shared_doc, f"chunk-shared-b-{suffix}",
+            [{"subject": "Shared", "predicate": "OWNS", "object": "WorkspaceB"}],
+        )[1] == 1
+
+        delete_document_claims(
+            workspace_id, shared_doc, [f"chunk-shared-a-{suffix}"]
+        )
+        other_workspace_results = graph_search(
+            other_workspace_id, ["Shared"], document_ids=[shared_doc], depth=1
+        )
+        assert any(
+            row["object"] == "WorkspaceB" and row["document_id"] == shared_doc
+            for row in other_workspace_results
+        )
     finally:
         with cleanup_driver.session() as session:
             session.run(
