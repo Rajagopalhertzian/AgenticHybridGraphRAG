@@ -38,6 +38,7 @@ def test_production_rejects_http_and_localhost_cors_origins():
             environment="production",
             secret_key="a" * 48,
             cors_origins="http://localhost:5173",
+            mcp_allowed_hosts="api.example.com",
         )
 
 
@@ -47,5 +48,63 @@ def test_production_accepts_explicit_https_cors_origin():
         environment="production",
         secret_key="a" * 48,
         cors_origins="https://app.example.com",
+        mcp_allowed_hosts="api.example.com",
     )
     assert settings.cors_origins == "https://app.example.com"
+    assert settings.mcp_allowed_hosts == "api.example.com"
+
+
+@pytest.mark.parametrize(
+    "hosts",
+    [
+        "*",
+        "https://api.example.com",
+        "api.example.com/path",
+        "user:pass@api.example.com",
+        "api.example.com:99999",
+        "api..example.com",
+        "",
+    ],
+)
+def test_mcp_allowed_hosts_reject_malformed_entries(hosts):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, mcp_allowed_hosts=hosts)
+
+
+def test_mcp_allowed_hosts_normalize_and_deduplicate_entries():
+    settings = Settings(
+        _env_file=None,
+        mcp_allowed_hosts="API.Example.com:443, api.example.com:443, localhost:*",
+    )
+    assert settings.mcp_allowed_hosts == "api.example.com:443,localhost:*"
+
+
+@pytest.mark.parametrize(
+    "hosts",
+    [
+        "localhost",
+        "127.0.0.1",
+        "api.example.com:*",
+        "testserver",
+    ],
+)
+def test_production_rejects_local_or_wildcard_mcp_hosts(hosts):
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            secret_key="a" * 48,
+            cors_origins="https://app.example.com",
+            mcp_allowed_hosts=hosts,
+        )
+
+
+def test_production_accepts_explicit_mcp_hostname_and_port():
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        secret_key="a" * 48,
+        cors_origins="https://app.example.com",
+        mcp_allowed_hosts="api.example.com:8443",
+    )
+    assert settings.mcp_allowed_hosts == "api.example.com:8443"
