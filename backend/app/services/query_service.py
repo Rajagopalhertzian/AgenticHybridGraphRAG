@@ -439,6 +439,7 @@ class QueryService:
             "filename": document.filename,
             "status": document.status,
             "access_mode": document.access_mode,
+            "active_generation_id": document.active_generation_id,
             "page_count": document.page_count,
             "chunk_count": document.chunk_count,
             "token_count": document.token_count,
