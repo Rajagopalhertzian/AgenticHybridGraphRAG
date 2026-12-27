@@ -56,6 +56,51 @@ def owned_dataset(db, dataset_id, user):
     dataset=db.get(GoldenDataset,dataset_id)
     if not dataset: raise HTTPException(404,"Dataset not found")
     workspace_or_404(db,dataset.workspace_id,user)
+
+    # Golden cases and immutable versions can contain reference answers and
+    # chunk IDs from restricted documents. Re-check current ACLs before any
+    # read, export, mutation, or evaluation can consume those snapshots.
+    reference_ids = set()
+    cases = db.scalars(select(GoldenCase).where(GoldenCase.dataset_id == dataset.id)).all()
+    for case in cases:
+        try:
+            ids = json.loads(case.reference_chunk_ids_json or "[]")
+        except (TypeError, ValueError):
+            raise HTTPException(404, "Dataset not found") from None
+        if not isinstance(ids, list) or any(not isinstance(value, str) or not value.strip() for value in ids):
+            raise HTTPException(404, "Dataset not found")
+        reference_ids.update(ids)
+
+    versions = db.scalars(select(GoldenDatasetVersion).where(
+        GoldenDatasetVersion.dataset_id == dataset.id
+    )).all()
+    for version in versions:
+        try:
+            snapshot = json.loads(version.snapshot_json or "[]")
+        except (TypeError, ValueError):
+            raise HTTPException(404, "Dataset not found") from None
+        if not isinstance(snapshot, list):
+            raise HTTPException(404, "Dataset not found")
+        for item in snapshot:
+            if not isinstance(item, dict):
+                raise HTTPException(404, "Dataset not found")
+            ids = item.get("reference_chunk_ids", [])
+            if not isinstance(ids, list) or any(not isinstance(value, str) or not value.strip() for value in ids):
+                raise HTTPException(404, "Dataset not found")
+            reference_ids.update(ids)
+
+    if reference_ids:
+        chunks = db.scalars(select(Chunk).where(Chunk.id.in_(reference_ids))).all()
+        if len(chunks) != len(reference_ids):
+            raise HTTPException(404, "Dataset not found")
+        for chunk in chunks:
+            document = db.get(Document, chunk.document_id)
+            if not document or document.workspace_id != dataset.workspace_id:
+                raise HTTPException(404, "Dataset not found")
+            try:
+                require_document_access(db, document, user, "read")
+            except HTTPException:
+                raise HTTPException(404, "Dataset not found") from None
     return dataset
 
 

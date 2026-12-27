@@ -340,3 +340,72 @@ def test_evaluation_runs_are_private_to_creator_and_require_current_source_acces
         ).delete()
         db.commit()
     assert client.get(member_detail_url, headers=member_headers).status_code == 404
+
+
+
+def test_dataset_reference_evidence_requires_current_document_acl(api_context):
+    client = api_context["client"]
+    owner_headers = _headers(api_context["owner"])
+    member_headers = _headers(api_context["member"])
+    workspace_id = api_context["workspace"]
+
+    created = client.post(
+        f"/api/v1/workspaces/{workspace_id}/datasets",
+        headers=owner_headers,
+        json={"name": "Restricted evidence dataset", "description": "ACL regression"},
+    )
+    assert created.status_code == 200
+    dataset_id = created.json()["id"]
+
+    added = client.post(
+        f"/api/v1/datasets/{dataset_id}/cases",
+        headers=owner_headers,
+        json={
+            "question": "What is the restricted canonical content?",
+            "reference_answer": "Restricted canonical content",
+            "reference_chunk_ids": ["http-restricted-chunk"],
+            "required_entities": [],
+            "required_relations": [],
+            "answerable": True,
+            "category": "direct",
+            "difficulty": "easy",
+        },
+    )
+    assert added.status_code == 200
+
+    # Workspace membership alone must not expose reference answers or chunk IDs.
+    assert client.get(f"/api/v1/datasets/{dataset_id}", headers=member_headers).status_code == 404
+    assert client.get(f"/api/v1/datasets/{dataset_id}/export", headers=member_headers).status_code == 404
+
+    # Explicit read permission enables access; revocation must immediately
+    # block both the live cases and historical immutable dataset versions.
+    with Session(api_context["engine"]) as db:
+        db.add(DocumentPermission(
+            document_id="http-restricted-doc",
+            user_id=api_context["member"],
+            permission="read",
+        ))
+        db.commit()
+
+    visible = client.get(f"/api/v1/datasets/{dataset_id}", headers=member_headers)
+    assert visible.status_code == 200
+    assert visible.json()["cases"][0]["reference_answer"] == "Restricted canonical content"
+    assert client.get(f"/api/v1/datasets/{dataset_id}/export", headers=member_headers).status_code == 200
+    assert client.get(
+        f"/api/v1/datasets/{dataset_id}/versions/2",
+        headers=member_headers,
+    ).status_code == 200
+
+    with Session(api_context["engine"]) as db:
+        db.query(DocumentPermission).filter_by(
+            document_id="http-restricted-doc",
+            user_id=api_context["member"],
+        ).delete()
+        db.commit()
+
+    assert client.get(f"/api/v1/datasets/{dataset_id}", headers=member_headers).status_code == 404
+    assert client.get(f"/api/v1/datasets/{dataset_id}/export", headers=member_headers).status_code == 404
+    assert client.get(
+        f"/api/v1/datasets/{dataset_id}/versions/2",
+        headers=member_headers,
+    ).status_code == 404

@@ -336,4 +336,6 @@ This is a staged engineering plan, not a claim of production security certificat
 - Restrict evaluation-run list, detail, export, cancel and comparison operations to the run creator; workspace membership alone must not disclose persisted answers or source excerpts.
 - Re-check current read access to every source document recorded on a run before returning its results, so later ACL revocation also blocks access.
 - Add HTTP-level regressions proving another workspace member cannot enumerate, inspect, export, cancel or compare a run that contains restricted-document evidence.
+- Re-check current document read ACLs for every chunk referenced by live golden cases and immutable dataset-version snapshots before returning, exporting, mutating, or evaluating a dataset.
+- Add HTTP regressions proving restricted reference answers and chunk IDs remain inaccessible to workspace members after ACL revocation, including historical versions.
 - Continue the acceptance pass across REST, MCP, retrieval evidence, graph traversal and workspace-scoped cleanup. A passing CI suite is necessary but does not replace live deployment verification.
