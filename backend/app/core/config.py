@@ -1,7 +1,10 @@
+import ipaddress
+import re
 from urllib.parse import urlsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     app_name: str = "AgenticHybridGraphRAG"
@@ -32,6 +35,7 @@ class Settings(BaseSettings):
     query_concurrency_lease_seconds: int = 300
     mcp_allowed_hosts: str = "localhost,localhost:*,127.0.0.1,127.0.0.1:*,testserver,testserver:*"
     cors_origins: str = "http://localhost:5173"
+
     @field_validator("cors_origins")
     @classmethod
     def validate_cors_origins(cls, value: str) -> str:
@@ -40,7 +44,6 @@ class Settings(BaseSettings):
         for origin in origins:
             try:
                 parsed = urlsplit(origin)
-                # Accessing .port validates malformed and out-of-range port values.
                 _ = parsed.port
             except ValueError as exc:
                 raise ValueError("CORS_ORIGINS contains an invalid origin") from exc
@@ -56,7 +59,9 @@ class Settings(BaseSettings):
                 or origin == "null"
                 or "*" in origin
             ):
-                raise ValueError("CORS_ORIGINS must contain explicit HTTP(S) origins without paths, credentials, or wildcards")
+                raise ValueError(
+                    "CORS_ORIGINS must contain explicit HTTP(S) origins without paths, credentials, or wildcards"
+                )
             normalized_origin = f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
             if normalized_origin not in normalized:
                 normalized.append(normalized_origin)
@@ -64,16 +69,83 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must contain at least one explicit origin")
         return ",".join(normalized)
 
+    @field_validator("mcp_allowed_hosts")
+    @classmethod
+    def validate_mcp_allowed_hosts(cls, value: str) -> str:
+        entries = [item.strip() for item in value.split(",") if item.strip()]
+        normalized = []
+        for entry in entries:
+            wildcard_port = entry.endswith(":*")
+            candidate = entry[:-2] if wildcard_port else entry
+            try:
+                parsed = urlsplit(f"//{candidate}")
+                port = parsed.port
+            except ValueError as exc:
+                raise ValueError("MCP_ALLOWED_HOSTS contains an invalid host or port") from exc
+            hostname = parsed.hostname
+            if (
+                not hostname
+                or not parsed.netloc
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or "*" in candidate
+            ):
+                raise ValueError("MCP_ALLOWED_HOSTS must contain explicit hostnames or IP addresses")
+            try:
+                ipaddress.ip_address(hostname)
+            except ValueError:
+                if not re.fullmatch(
+                    r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*",
+                    hostname.lower(),
+                ):
+                    raise ValueError("MCP_ALLOWED_HOSTS contains an invalid hostname")
+            host = f"[{hostname.lower()}]" if ":" in hostname else hostname.lower()
+            normalized_entry = host
+            if port is not None:
+                normalized_entry += f":{port}"
+            elif wildcard_port:
+                normalized_entry += ":*"
+            if normalized_entry not in normalized:
+                normalized.append(normalized_entry)
+        if not normalized:
+            raise ValueError("MCP_ALLOWED_HOSTS must contain at least one explicit host")
+        return ",".join(normalized)
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
-        if self.environment.lower() == "production" and (not self.secret_key or self.secret_key in {"change-me", "replace-with-a-long-random-secret"} or len(self.secret_key) < 32):
+        if self.environment.lower() == "production" and (
+            not self.secret_key
+            or self.secret_key in {"change-me", "replace-with-a-long-random-secret"}
+            or len(self.secret_key) < 32
+        ):
             raise ValueError("Production SECRET_KEY must be a unique random value of at least 32 characters")
         if self.environment.lower() == "production":
             origins = [urlsplit(value) for value in self.cors_origins.split(",")]
-            if any(origin.scheme != "https" or origin.hostname in {"localhost", "127.0.0.1", "::1"} for origin in origins):
+            if any(
+                origin.scheme != "https"
+                or origin.hostname in {"localhost", "127.0.0.1", "::1"}
+                for origin in origins
+            ):
                 raise ValueError("Production CORS_ORIGINS must use explicit HTTPS origins and cannot target localhost")
+            hosts = []
+            for value in self.mcp_allowed_hosts.split(","):
+                parsed = urlsplit(f"//{value}")
+                hosts.append(parsed.hostname)
+                if value.endswith(":*"):
+                    raise ValueError("Production MCP_ALLOWED_HOSTS cannot use wildcard ports")
+            for hostname in hosts:
+                try:
+                    is_loopback = ipaddress.ip_address(hostname).is_loopback
+                except ValueError:
+                    is_loopback = hostname in {"localhost", "testserver"}
+                if is_loopback:
+                    raise ValueError("Production MCP_ALLOWED_HOSTS cannot include loopback or test hosts")
         return self
+
 
 settings = Settings()
