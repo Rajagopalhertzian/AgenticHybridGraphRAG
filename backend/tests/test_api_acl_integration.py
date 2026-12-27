@@ -13,7 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
-from app.models.entities import Chunk, Document, User, Workspace, WorkspaceMember
+from app.models.entities import Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask, AuditEvent
 from app.main import app
 import app.api.advanced_routes as advanced_routes
 
@@ -157,3 +157,69 @@ def test_http_graph_route_rejects_non_member_workspace(api_context):
         headers=_headers(api_context["outsider"]),
     )
     assert response.status_code == 404
+
+
+
+def test_cleanup_operations_are_workspace_admin_only(api_context):
+    from datetime import datetime, timezone
+
+    with Session(api_context["engine"]) as db:
+        db.add_all([
+            IndexCleanupTask(
+                id="cleanup-dead-1", document_id="deleted-doc", workspace_id=api_context["workspace"],
+                resource_type="vector", chunk_ids_json='["chunk-a"]', status="dead",
+                attempts=8, next_attempt_at=datetime.now(timezone.utc), last_error="Qdrant unavailable",
+            ),
+            IndexCleanupTask(
+                id="cleanup-pending-1", document_id="doc-2", workspace_id=api_context["workspace"],
+                resource_type="graph", chunk_ids_json='["chunk-b"]', status="pending",
+                attempts=1, next_attempt_at=datetime.now(timezone.utc),
+            ),
+        ])
+        db.commit()
+
+    client = api_context["client"]
+    base = f"/api/v1/workspaces/{api_context['workspace']}/ops/cleanup"
+    owner = client.get(base, headers=_headers(api_context["owner"]))
+    assert owner.status_code == 200
+    payload = owner.json()
+    assert payload["counts"]["dead"]["total"] == 1
+    assert payload["counts"]["pending"]["total"] == 1
+    assert payload["dead_letter_count"] == 1
+
+    tasks = client.get(base + "/tasks?status=dead", headers=_headers(api_context["owner"]))
+    assert tasks.status_code == 200
+    assert tasks.json()["total"] == 1
+    assert tasks.json()["items"][0]["id"] == "cleanup-dead-1"
+
+    assert client.get(base, headers=_headers(api_context["member"])).status_code == 403
+    assert client.get(base, headers=_headers(api_context["outsider"])).status_code == 404
+
+
+def test_workspace_admin_can_replay_dead_cleanup_task_with_audit(api_context, monkeypatch):
+    from datetime import datetime, timezone
+
+    monkeypatch.setattr("app.services.jobs.enqueue_cleanup_outbox", lambda: None)
+    with Session(api_context["engine"]) as db:
+        db.add(IndexCleanupTask(
+            id="cleanup-dead-replay", document_id="deleted-doc", workspace_id=api_context["workspace"],
+            resource_type="graph", chunk_ids_json='["chunk-a"]', status="dead",
+            attempts=8, next_attempt_at=datetime.now(timezone.utc), last_error="Neo4j unavailable",
+        ))
+        db.commit()
+
+    response = api_context["client"].post(
+        f"/api/v1/workspaces/{api_context['workspace']}/ops/cleanup/tasks/cleanup-dead-replay/retry",
+        headers=_headers(api_context["owner"]),
+    )
+    assert response.status_code == 200
+    assert response.json() == {"id": "cleanup-dead-replay", "status": "pending", "attempts": 0}
+
+    with Session(api_context["engine"]) as db:
+        task = db.get(IndexCleanupTask, "cleanup-dead-replay")
+        event = db.scalar(select(AuditEvent).where(AuditEvent.action == "cleanup_task.replayed"))
+        assert task.status == "pending"
+        assert task.attempts == 0
+        assert task.last_error is None
+        assert event is not None
+        assert event.user_id == api_context["owner"]
