@@ -20,3 +20,25 @@ def test_retrieval_metrics_rejects_invalid_k():
         assert "k must be >= 1" in str(exc)
     else:
         raise AssertionError("k=0 should fail")
+
+
+def test_retrieval_metrics_deduplicates_repeated_chunk_ids():
+    scores = retrieval_metrics(
+        ["gold-a", "gold-a", "irrelevant", "gold-b"],
+        ["gold-a", "gold-b", "gold-b"],
+        k=3,
+    )
+    assert scores["precision_at_k"] == 2 / 3
+    assert scores["recall_at_k"] == 1.0
+    assert scores["mrr_at_k"] == 1.0
+
+
+def test_retrieval_metrics_validates_identifier_inputs():
+    import pytest
+
+    with pytest.raises(ValueError, match="retrieved_ids"):
+        retrieval_metrics(["chunk-a", ""], ["chunk-a"])
+    with pytest.raises(ValueError, match="relevant_ids"):
+        retrieval_metrics(["chunk-a"], ["  "])
+    with pytest.raises(ValueError, match="integer"):
+        retrieval_metrics([], [], k=True)
