@@ -19,3 +19,12 @@ def process_evaluation_job(run_id: str):
             run_evaluation(db, run)
     finally:
         db.close()
+
+def process_cleanup_outbox_job():
+    from app.services.cleanup_outbox import process_cleanup_outbox
+
+    db = SessionLocal()
+    try:
+        return process_cleanup_outbox(db, limit=100)
+    finally:
+        db.close()
