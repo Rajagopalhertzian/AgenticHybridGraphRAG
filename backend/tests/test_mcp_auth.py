@@ -202,3 +202,57 @@ def test_mcp_tools_enforce_restricted_document_acl_across_all_operations(monkeyp
     assert "restricted.pdf" not in str(answer)
 
     engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "top_k,graph_depth,document_ids",
+    [
+        (True, 1, None),
+        (6, True, None),
+        (0, 1, None),
+        (6, 3, None),
+        (6, 1, [""]),
+        (6, 1, ["   "]),
+        (6, 1, [123]),
+        (6, 1, ["doc"] * 101),
+    ],
+)
+@pytest.mark.parametrize("tool", ["ask_knowledge_base", "retrieve_evidence"])
+def test_mcp_query_tools_reject_invalid_bounds_and_document_filters(
+    tool, top_k, graph_depth, document_ids
+):
+    with pytest.raises(ValueError):
+        getattr(mcp_server, tool)(
+            "Find relevant evidence",
+            top_k=top_k,
+            graph_depth=graph_depth,
+            document_ids=document_ids,
+        )
+
+
+@pytest.mark.parametrize(
+    "page_number,max_chars",
+    [
+        (True, 100),
+        (0, 100),
+        (1.5, 100),
+        (1, True),
+        (1, 0),
+        (1, 5001),
+        (1, 100.5),
+    ],
+)
+def test_document_excerpt_rejects_boolean_and_non_integer_limits(page_number, max_chars):
+    from fastapi import HTTPException
+    from app.services.query_service import query_service
+
+    with pytest.raises(HTTPException) as error:
+        query_service.get_document_excerpt(
+            None,
+            user=None,
+            workspace_id="workspace",
+            document_id="document",
+            page_number=page_number,
+            max_chars=max_chars,
+        )
+    assert error.value.status_code == 400
