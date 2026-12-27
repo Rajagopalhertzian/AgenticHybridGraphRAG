@@ -136,7 +136,7 @@ def test_production_readiness_fails_when_startup_recovery_is_incomplete(monkeypa
     monkeypatch.setattr(main, "redis_connection", lambda: Redis())
     monkeypatch.setattr(vector_store, "client", lambda: Qdrant())
     monkeypatch.setattr(GraphDatabase, "driver", lambda *args, **kwargs: Neo4jDriver())
-    main.app.state.startup_recovery_errors = ["ingestion"]
+    monkeypatch.setattr(main.app.state, "startup_recovery_errors", ["ingestion"], raising=False)
 
     with pytest.raises(HTTPException) as exc:
         main.ready()
