@@ -181,3 +181,62 @@ def test_http_document_delete_persists_workspace_scoped_external_cleanup(api_con
 
     # The route no longer performs best-effort direct calls that can be
     # swallowed while leaving orphaned external index artifacts behind.
+
+
+def test_upload_does_not_disclose_inaccessible_restricted_duplicate(api_context, tmp_path, monkeypatch):
+    import hashlib
+    from types import SimpleNamespace
+
+    content = b"%PDF-1.4 duplicate restricted content"
+    digest = hashlib.sha256(content).hexdigest()
+    with Session(api_context["engine"]) as db:
+        restricted = db.get(Document, "http-restricted-doc")
+        restricted.file_hash = digest
+        db.commit()
+
+    monkeypatch.setattr(api_routes.settings, "upload_dir", str(tmp_path / "uploads"))
+    monkeypatch.setattr(api_routes, "enqueue_ingestion", lambda document_id: SimpleNamespace(id="upload-job"))
+    response = api_context["client"].post(
+        f"/api/v1/workspaces/{api_context['workspace']}/documents",
+        headers=_headers(api_context["member"]),
+        files={"file": ("replacement.pdf", content, "application/pdf")},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["duplicate"] is False
+    assert payload["document_id"] != "http-restricted-doc"
+    assert api_context["client"].get(
+        "/api/v1/documents/http-restricted-doc",
+        headers=_headers(api_context["member"]),
+    ).status_code == 404
+
+    with Session(api_context["engine"]) as db:
+        created = db.get(Document, payload["document_id"])
+        assert created is not None
+        assert created.uploaded_by == api_context["member"]
+        assert created.file_hash == digest
+
+
+def test_upload_returns_visible_duplicate_for_authorized_workspace_document(api_context):
+    import hashlib
+
+    content = b"%PDF-1.4 duplicate shared content"
+    digest = hashlib.sha256(content).hexdigest()
+    with Session(api_context["engine"]) as db:
+        shared = db.get(Document, "http-shared-doc")
+        shared.file_hash = digest
+        db.commit()
+
+    response = api_context["client"].post(
+        f"/api/v1/workspaces/{api_context['workspace']}/documents",
+        headers=_headers(api_context["member"]),
+        files={"file": ("copy.pdf", content, "application/pdf")},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "document_id": "http-shared-doc",
+        "status": "indexed",
+        "duplicate": True,
+    }
