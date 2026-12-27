@@ -300,3 +300,13 @@ This is a staged engineering plan, not a claim of production security certificat
 - Capture every SQL chunk ID across all document generations and enqueue vector plus workspace-scoped graph cleanup in the same SQL transaction as document deletion.
 - Commit the authoritative SQL deletion before attempting source-file removal; never swallow an external index deletion failure without a durable retry record.
 - Add HTTP-level regression coverage asserting document deletion creates both workspace-scoped cleanup tasks with the complete chunk-ID set.
+
+
+## Phase 22 — Retrieval and citation evaluation integrity
+
+**Implementation added; CI verification pending.**
+
+- Deduplicate retrieved and relevant chunk IDs before computing precision, recall, MRR and nDCG so duplicate vector/lexical results cannot inflate ranking scores.
+- Validate metric inputs and reject boolean/non-integer cutoffs and malformed identifiers.
+- Count citation coverage only when a required citation is both emitted by the answer and valid against the case's retrieved evidence.
+- Add regression tests for duplicate retrieval IDs, malformed metric inputs and invalid required citations.
