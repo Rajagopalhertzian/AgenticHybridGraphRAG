@@ -505,3 +505,62 @@ def test_conversation_list_hides_owned_conversations_after_workspace_membership_
     assert [item["id"] for item in payload] == ["http-current-conversation"]
     assert "Former workspace private title" not in response.text
     assert "http-departed-workspace" not in response.text
+
+
+def test_conversation_history_revalidates_source_document_acl(api_context):
+    client = api_context["client"]
+    member_headers = _headers(api_context["member"])
+    with Session(api_context["engine"]) as db:
+        db.add(DocumentPermission(
+            document_id="http-restricted-doc",
+            user_id=api_context["member"],
+            permission="read",
+        ))
+        db.add(Conversation(
+            id="http-source-acl-conversation",
+            workspace_id=api_context["workspace"],
+            user_id=api_context["member"],
+            title="Restricted evidence history",
+        ))
+        db.flush()
+        db.add_all([
+            Message(
+                id="http-source-acl-user-message",
+                conversation_id="http-source-acl-conversation",
+                role="user",
+                content="What does the restricted document say?",
+            ),
+            Message(
+                id="http-source-acl-assistant-message",
+                conversation_id="http-source-acl-conversation",
+                role="assistant",
+                content="PRIVATE RESTRICTED ANSWER",
+                source_document_ids_json=json.dumps(["http-restricted-doc"]),
+            ),
+            Message(
+                id="http-legacy-assistant-message",
+                conversation_id="http-source-acl-conversation",
+                role="assistant",
+                content="LEGACY UNVERIFIED ANSWER",
+            ),
+        ])
+        db.commit()
+
+    detail_url = "/api/v1/conversations/http-source-acl-conversation"
+    initially_visible = client.get(detail_url, headers=member_headers)
+    assert initially_visible.status_code == 200
+    assert "PRIVATE RESTRICTED ANSWER" in initially_visible.text
+    assert "LEGACY UNVERIFIED ANSWER" not in initially_visible.text
+
+    with Session(api_context["engine"]) as db:
+        db.query(DocumentPermission).filter_by(
+            document_id="http-restricted-doc",
+            user_id=api_context["member"],
+        ).delete()
+        db.commit()
+
+    after_revocation = client.get(detail_url, headers=member_headers)
+    assert after_revocation.status_code == 200
+    assert "PRIVATE RESTRICTED ANSWER" not in after_revocation.text
+    assert "LEGACY UNVERIFIED ANSWER" not in after_revocation.text
+    assert "What does the restricted document say?" in after_revocation.text
