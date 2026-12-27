@@ -96,13 +96,16 @@ CI uses Node.js 24-compatible GitHub Actions releases (`checkout@v5`, `setup-nod
 
 ## Phase 24 — Cross-tenant security acceptance
 
-**In progress — automated checks are not a production security certification.**
+**Implemented and CI verified. Live deployment security acceptance remains separate.**
 
-- Restrict workspace audit-log reads to workspace owners and admins; verify member denial, owner access and admin access.
-- Revalidate current source-document ACLs before evaluation and golden-dataset evidence is returned.
-- Enforce strict MCP argument bounds and avoid disclosing inaccessible duplicate-document metadata.
+- Restrict workspace audit-log reads to workspace owners and admins; HTTP regressions verify member denial, owner access and admin access.
+- Revalidate current source-document ACLs before evaluation-run results, live and historical golden-dataset evidence, and persisted assistant conversation answers are returned.
+- Persist source-document provenance for new assistant messages; hide answers after source ACL revocation and fail closed for legacy messages without verifiable provenance.
+- Enforce strict MCP argument bounds, re-check workspace membership for every MCP connection, and prevent inaccessible duplicate-document metadata disclosure.
 - Keep conversation listings scoped to workspaces where the authenticated user still has membership; conversation ownership alone does not preserve workspace access after membership revocation.
-- Continue auditing REST, MCP, retrieval evidence, graph traversal, cleanup and persisted data before closing this phase.
+- REST and MCP document reads, retrieval evidence, graph traversal, and workspace-scoped vector/graph cleanup use server-derived workspace and document authorization boundaries.
+- CI acceptance includes HTTP regressions for restricted document reads, upload deduplication, evaluation and dataset evidence, audit-log roles, conversation membership revocation and conversation source-ACL revocation; MCP tests cover membership revocation and restricted-document access across all read-only tools.
+- CI is necessary but does not certify production security. Deployment, migrations, runtime configuration, multi-worker behavior and live tenant-isolation checks remain operational acceptance tasks.
 
 ## Acceptance criteria
 
