@@ -8,7 +8,7 @@ from app.core.database import Base, engine, SessionLocal
 from app.models.entities import Document, EvaluationRun
 from sqlalchemy import select
 from rq.job import Job
-from app.services.jobs import job_queue, enqueue_ingestion, enqueue_evaluation
+from app.services.jobs import job_queue, enqueue_ingestion, enqueue_evaluation, evaluation_job_id
 from app.core.observability import observability_middleware, rate_limit_middleware, metrics_response
 from app.models import entities
 from app.api.routes import router
@@ -47,7 +47,7 @@ async def lifespan(app: FastAPI):
         runs=db.scalars(select(EvaluationRun).where(EvaluationRun.status.in_(["queued","running"]))).all()
         for run in runs:
             try:
-                job=Job.fetch(f"evaluation:{run.id}",connection=job_queue("evaluation").connection)
+                job=Job.fetch(evaluation_job_id(run.id),connection=job_queue("evaluation").connection)
                 state=job.get_status(refresh=True).value
                 if state in {"queued","started","deferred","scheduled"}: continue
                 job.delete()
