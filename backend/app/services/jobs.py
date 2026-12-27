@@ -12,6 +12,11 @@ def redis_connection():
 def job_queue(name: str = "hybridgraphrag"):
     return Queue(name, connection=redis_connection(), default_timeout=settings.job_timeout_seconds)
 
+def cleanup_abandoned_jobs(queue_name: str) -> None:
+    """Move expired RQ started jobs to failed so startup recovery can requeue them."""
+    job_queue(queue_name).started_job_registry.cleanup()
+
+
 def evaluation_job_id(run_id: str) -> str:
     """Return the canonical RQ ID used by both dispatch and recovery."""
     return f"evaluation-{run_id}"
