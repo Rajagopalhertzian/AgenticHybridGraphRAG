@@ -108,3 +108,37 @@ def test_production_accepts_explicit_mcp_hostname_and_port():
         mcp_allowed_hosts="api.example.com:8443",
     )
     assert settings.mcp_allowed_hosts == "api.example.com:8443"
+
+
+def test_trusted_proxy_ips_default_to_no_forwarded_header_trust():
+    settings = Settings(_env_file=None)
+    assert settings.trusted_proxy_ips == ""
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["*", "10.0.0.0/8", "proxy.internal", "10.0.0.1:8080", "not-an-ip"],
+)
+def test_trusted_proxy_ips_reject_wildcards_cidrs_and_hostnames(value):
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, trusted_proxy_ips=value)
+
+
+def test_trusted_proxy_ips_normalize_and_deduplicate_exact_addresses():
+    settings = Settings(
+        _env_file=None,
+        trusted_proxy_ips="10.0.0.2, 2001:0db8::1,10.0.0.2",
+    )
+    assert settings.trusted_proxy_ips == "10.0.0.2,2001:db8::1"
+
+
+def test_trusted_proxy_ips_accept_empty_value_in_production():
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        secret_key="a" * 48,
+        cors_origins="https://app.example.com",
+        mcp_allowed_hosts="api.example.com",
+        trusted_proxy_ips="",
+    )
+    assert settings.trusted_proxy_ips == ""
