@@ -10,8 +10,10 @@ def extract_claims(text: str) -> list[dict]:
     client = Groq(api_key=settings.groq_api_key)
     prompt = (
         'Extract explicit factual relationships. Return JSON only: '
-        '{"claims":[{"subject":"...","predicate":"...","object":"..."}]}. '
-        'Use short names and uppercase snake-case predicates. Do not infer. Text:\n' + text[:10000]
+        '{"claims":[{"subject":"...","subject_type":"PERSON|ORGANIZATION|PRODUCT|TECHNOLOGY|LOCATION|EVENT|CONCEPT|DOCUMENT|OTHER",'
+        '"predicate":"...","object":"...","object_type":"PERSON|ORGANIZATION|PRODUCT|TECHNOLOGY|LOCATION|EVENT|CONCEPT|DOCUMENT|OTHER"}]}. '
+        'Use only listed entity types and uppercase snake-case predicates. Use RELATED_TO if uncertain. '
+        'Use short names and do not infer. Text:\n' + text[:10000]
     )
     response = client.chat.completions.create(
         model=settings.groq_model,
