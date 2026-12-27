@@ -239,7 +239,32 @@ def conversation_detail(conversation_id:str, db:Session=Depends(get_db), user:Us
     if not c or c.user_id!=user.id: raise HTTPException(404,"Conversation not found")
     workspace_or_404(db,c.workspace_id,user)
     msgs=db.scalars(select(Message).where(Message.conversation_id==c.id).order_by(Message.created_at)).all()
-    return {"id":c.id,"title":c.title,"messages":[{"id":m.id,"role":m.role,"content":m.content,"created_at":m.created_at} for m in msgs]}
+    visible_messages=[]
+    for message in msgs:
+        if message.role == "assistant":
+            # Legacy assistant messages have no trustworthy provenance. Hide
+            # them rather than assume they contain no restricted source data.
+            try:
+                source_ids=json.loads(message.source_document_ids_json) if message.source_document_ids_json is not None else None
+            except (TypeError, ValueError):
+                source_ids=None
+            if not isinstance(source_ids,list) or any(not isinstance(value,str) or not value.strip() for value in source_ids):
+                continue
+            authorized=True
+            for document_id in set(source_ids):
+                document=db.get(Document,document_id)
+                if not document or document.workspace_id!=c.workspace_id:
+                    authorized=False
+                    break
+                try:
+                    require_document_access(db,document,user,"read")
+                except HTTPException:
+                    authorized=False
+                    break
+            if not authorized:
+                continue
+        visible_messages.append({"id":message.id,"role":message.role,"content":message.content,"created_at":message.created_at})
+    return {"id":c.id,"title":c.title,"messages":visible_messages}
 
 @router.patch("/conversations/{conversation_id}")
 def rename_conversation(conversation_id:str,payload:ConversationUpdate,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
