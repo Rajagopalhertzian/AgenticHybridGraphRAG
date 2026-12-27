@@ -67,7 +67,7 @@ def process_cleanup_outbox(db, *, limit: int = 50) -> dict:
             if task.resource_type == "vector":
                 delete_chunks(chunk_ids)
             elif task.resource_type == "graph":
-                delete_document_claims(task.document_id, chunk_ids)
+                delete_document_claims(task.workspace_id, task.document_id, chunk_ids)
             else:
                 raise ValueError(f"Unsupported cleanup resource type: {task.resource_type}")
             task.status = "completed"
