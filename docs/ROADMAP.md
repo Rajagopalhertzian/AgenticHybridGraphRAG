@@ -13,7 +13,7 @@
 1. Durable Modal worker dispatch and recoverable job ledger.
 2. LlamaParse adapter, OCR and parser fallback.
 3. Alembic migrations and full organization/member management.
-4. Document versions and atomic index activation.
+4. Durable document index generations with active-generation filtering and staged activation (implemented; cross-store writes remain compensating rather than distributed-atomic).
 5. Typed graph ontology, entity resolution and safe traversal templates.
 6. Leiden community detection and versioned community reports.
 7. Adaptive query routing and global GraphRAG map-reduce.
