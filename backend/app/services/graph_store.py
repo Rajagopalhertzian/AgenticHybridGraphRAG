@@ -110,6 +110,7 @@ def _record_alias(session, workspace_id: str, entity, alias: str,
         'MERGE (m:EntityMention {workspace_id:$ws, document_id:$doc, chunk_id:$chunk, '
         'entity_key:$entity_key, mention_key:$alias_key}) '
         'ON CREATE SET m.mention_text=$alias '
+        'MERGE (m)-[:OBSERVES_ALIAS]->(a) '
         'MERGE (m)-[:MENTIONS_ENTITY]->(e) '
         'SET a.last_seen_document_id=$doc, a.last_seen_chunk_id=$chunk',
         ws=workspace_id, alias_key=alias_key, alias=alias,
@@ -188,7 +189,7 @@ def store_claims(workspace_id: str, document_id: str, chunk_id: str, claims: lis
 def graph_search(workspace_id: str, entity_names: list[str], limit: int = 20,
                  document_ids: list[str] | None = None, depth: int = 2):
     depth = max(1, min(3, depth))
-    driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_uri, settings.neo4j_password))
+    driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password))
     try:
         with driver.session() as session:
             names = [n.lower() for n in entity_names] if entity_names else None
@@ -238,7 +239,7 @@ def delete_document_claims(document_id: str, chunk_ids: list[str] | None = None)
                             id=document_id, chunk_ids=chunk_ids)
                 session.run('MATCH (m:EntityMention {document_id:$id}) WHERE m.chunk_id IN $chunk_ids DETACH DELETE m',
                             id=document_id, chunk_ids=chunk_ids)
-            session.run('MATCH (a:EntityAlias) WHERE NOT (a)-[:ALIAS_OF]-() DETACH DELETE a')
+            session.run('MATCH (a:EntityAlias) WHERE NOT (a)<-[:OBSERVES_ALIAS]-() DETACH DELETE a')
             session.run('MATCH (e:Entity) WHERE NOT (e)-[:SUBJECT_OF|OBJECT_OF|MENTIONS_ENTITY]-() DETACH DELETE e')
     finally:
         driver.close()
