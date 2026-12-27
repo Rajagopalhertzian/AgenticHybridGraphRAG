@@ -8,8 +8,8 @@ from app.models.entities import Document, Chunk, IndexGeneration
 from app.services.cleanup_outbox import add_cleanup_tasks
 from app.services.parser import parse_pdf
 from app.services.chunker import chunk_pages
-from app.services.vector_store import upsert_chunks, delete_chunks
-from app.services.graph_store import extract_claims, store_claims, delete_document_claims
+from app.services.vector_store import upsert_chunks
+from app.services.graph_store import extract_claims, store_claims
 
 
 def _progress(db, doc, stage, percent):
