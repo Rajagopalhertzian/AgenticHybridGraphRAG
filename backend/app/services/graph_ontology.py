@@ -26,7 +26,7 @@ def canonical_entity_name(value: object) -> str:
     if not isinstance(value, str):
         return ""
     normalized = unicodedata.normalize("NFKC", value)
-    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    normalized = re.sub(r"\s+", " ", normalized).strip()
     normalized = normalized[:MAX_ENTITY_LENGTH].rstrip()
     if not normalized or not any(char.isalnum() for char in normalized):
         return ""
@@ -43,7 +43,7 @@ def canonical_alias_key(value: object) -> str:
     name = canonical_entity_name(value)
     if not name:
         return ""
-    return re.sub(r"[^\\w]+", " ", name.casefold(), flags=re.UNICODE).strip()
+    return re.sub(r"[^\w]+", " ", name.casefold(), flags=re.UNICODE).strip()
 
 
 def normalize_aliases(value: object, canonical_name: str) -> list[str]:
