@@ -27,7 +27,7 @@ def upsert_chunks(workspace_id: str, document_id: str, chunks: list[dict]):
     points = [models.PointStruct(
         id=c["id"], vector=v,
         payload={"workspace_id": workspace_id, "document_id": document_id,
-                 "chunk_id": c["id"], "page_number": c["page_number"], "text": c["text"]}
+                 "chunk_id": c["id"], "generation_id": c.get("generation_id"), "page_number": c["page_number"], "text": c["text"]}
     ) for c, v in zip(chunks, vectors)]
     client().upsert(collection_name=settings.qdrant_collection, points=points)
 

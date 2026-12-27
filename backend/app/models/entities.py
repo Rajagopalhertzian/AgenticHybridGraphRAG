@@ -42,6 +42,7 @@ class Document(Base):
     file_hash: Mapped[str] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(String(30), default="uploaded")
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    active_generation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     access_mode: Mapped[str] = mapped_column(String(20), default="workspace")
     ingestion_job_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     progress: Mapped[int] = mapped_column(Integer, default=0)
@@ -64,7 +65,22 @@ class Chunk(Base):
     workspace_id: Mapped[str] = mapped_column(String(36), index=True)
     text: Mapped[str] = mapped_column(Text)
     page_number: Mapped[int] = mapped_column(Integer, default=1)
+    generation_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     document: Mapped[Document] = relationship(back_populates="chunks")
+
+
+class IndexGeneration(Base):
+    __tablename__ = "index_generations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="staging", index=True)
+    chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
 
 class Conversation(Base):
     __tablename__ = "conversations"

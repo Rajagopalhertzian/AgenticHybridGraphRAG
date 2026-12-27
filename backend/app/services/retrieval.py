@@ -14,7 +14,14 @@ def retrieve(db: Session, workspace_id: str, question: str, top_k: int = 6,
         raise ValueError("retrieve mode must be vector or hybrid")
     dense = vector_store.search(workspace_id, question, limit=max(top_k * 3, 12),
                                 document_ids=document_ids)
-    conditions = [Chunk.workspace_id == workspace_id, Document.status == "indexed"]
+    conditions = [
+        Chunk.workspace_id == workspace_id,
+        Document.status == "indexed",
+        (
+            (Document.active_generation_id.is_not(None) & (Chunk.generation_id == Document.active_generation_id))
+            | (Document.active_generation_id.is_(None) & Chunk.generation_id.is_(None))
+        ),
+    ]
     if document_ids is not None:
         conditions.append(Document.id.in_(document_ids))
     rows = db.execute(select(Chunk, Document).join(Document, Chunk.document_id == Document.id)

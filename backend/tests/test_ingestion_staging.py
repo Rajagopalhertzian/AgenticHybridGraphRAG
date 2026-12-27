@@ -3,7 +3,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
-from app.models.entities import User, Workspace, Document, Chunk
+from app.models.entities import User, Workspace, Document, Chunk, IndexGeneration
 from app.services import ingestion
 
 
@@ -25,8 +25,15 @@ def _indexed_document():
         file_hash="a" * 64, status="indexed", stage="indexed", progress=100,
     )
     session.add(document); session.flush()
+    old_generation = IndexGeneration(
+        document_id=document.id, workspace_id=workspace.id,
+        status="active", chunk_count=1,
+    )
+    session.add(old_generation); session.flush()
+    document.active_generation_id = old_generation.id
     old_chunk = Chunk(
         document_id=document.id, workspace_id=workspace.id,
+        generation_id=old_generation.id,
         text="previous indexed content", page_number=1,
     )
     session.add(old_chunk); session.commit()
@@ -64,7 +71,11 @@ def test_failed_reindex_preserves_previous_sql_chunks_and_index(monkeypatch):
         chunks = db.scalars(select(Chunk).where(Chunk.document_id == document_id)).all()
         assert document.status == "indexed"
         assert document.stage == "reindex_failed"
+        assert document.active_generation_id is not None
+        assert db.get(IndexGeneration, document.active_generation_id).status == "active"
         assert [chunk.id for chunk in chunks] == [old_chunk_id]
+        failed = db.scalars(select(IndexGeneration).where(IndexGeneration.document_id == document_id)).all()
+        assert sorted(item.status for item in failed) == ["active", "failed"]
         assert old_chunk_id not in cleaned
         assert len(cleaned) == 1
     finally:
@@ -88,9 +99,14 @@ def test_successful_reindex_activates_new_chunks_then_retires_old(monkeypatch):
         chunks = db.scalars(select(Chunk).where(Chunk.document_id == document_id)).all()
         assert document.status == "indexed"
         assert document.stage == "indexed"
-        assert len(chunks) == 1
-        assert chunks[0].text == "replacement content"
-        assert chunks[0].id != old_chunk_id
+        assert len(chunks) == 2  # Retired SQL chunks remain available for version history.
+        active_chunks = [chunk for chunk in chunks if chunk.generation_id == document.active_generation_id]
+        assert len(active_chunks) == 1
+        assert active_chunks[0].text == "replacement content"
+        assert active_chunks[0].id != old_chunk_id
+        assert document.active_generation_id is not None
+        generations = db.scalars(select(IndexGeneration).where(IndexGeneration.document_id == document_id)).all()
+        assert sorted(g.status for g in generations) == ["active", "retired"]
         assert retired_vectors == [old_chunk_id]
         assert retired_graph_chunks == [old_chunk_id]
     finally:
