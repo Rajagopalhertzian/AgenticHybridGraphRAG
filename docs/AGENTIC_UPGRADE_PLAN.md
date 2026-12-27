@@ -304,9 +304,20 @@ This is a staged engineering plan, not a claim of production security certificat
 
 ## Phase 22 — Retrieval and citation evaluation integrity
 
-**Implementation added; CI verification pending.**
+**Implemented and CI verified in workflow run #261.**
 
 - Deduplicate retrieved and relevant chunk IDs before computing precision, recall, MRR and nDCG so duplicate vector/lexical results cannot inflate ranking scores.
 - Validate metric inputs and reject boolean/non-integer cutoffs and malformed identifiers.
 - Count citation coverage only when a required citation is both emitted by the answer and valid against the case's retrieved evidence.
 - Add regression tests for duplicate retrieval IDs, malformed metric inputs and invalid required citations.
+
+
+## Phase 23 — Adversarial input normalization and guardrail regression
+
+**Implementation added; CI verification pending.**
+
+- Normalize common invisible Unicode splitters (zero-width space/non-joiner/joiner, BOM and soft hyphen) after NFKC so they cannot trivially split known prompt-injection marker phrases before deterministic detection.
+- Preserve ordinary script shaping/joining characters; this is targeted canonicalization, not broad Unicode deletion.
+- Keep injection detection as a defense-in-depth risk signal only. It does not authorize or deny workspace/document access, and it is not a complete prompt-injection classifier.
+- Add a regression test for full-width Unicode plus zero-width marker obfuscation and extend the golden guardrail dataset.
+- Require the complete backend suite, guardrail golden evaluator, quality gate, frontend build and Compose validation before merge.
