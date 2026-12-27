@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
 from app.models.entities import (Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask,
-    GoldenDataset, EvaluationRun, EvaluationResult, DocumentPermission)
+    GoldenDataset, EvaluationRun, EvaluationResult, DocumentPermission, AuditEvent)
 from app.main import app
 import app.api.advanced_routes as advanced_routes
 import app.api.routes as api_routes
@@ -409,3 +409,44 @@ def test_dataset_reference_evidence_requires_current_document_acl(api_context):
         f"/api/v1/datasets/{dataset_id}/versions/2",
         headers=member_headers,
     ).status_code == 404
+
+
+def test_workspace_audit_is_restricted_to_workspace_owners_and_admins(api_context):
+    client = api_context["client"]
+    workspace_id = api_context["workspace"]
+    member_headers = _headers(api_context["member"])
+    owner_headers = _headers(api_context["owner"])
+
+    with Session(api_context["engine"]) as db:
+        db.add(AuditEvent(
+            workspace_id=workspace_id,
+            user_id=api_context["owner"],
+            action="document.acl_revoked",
+            resource_type="document",
+            resource_id="http-restricted-doc",
+            metadata_json=json.dumps({"target_user_id": api_context["member"]}),
+        ))
+        db.commit()
+
+    audit_url = f"/api/v1/workspaces/{workspace_id}/audit"
+    denied = client.get(audit_url, headers=member_headers)
+    assert denied.status_code == 403
+    assert "http-restricted-doc" not in denied.text
+    assert "target_user_id" not in denied.text
+
+    allowed = client.get(audit_url, headers=owner_headers)
+    assert allowed.status_code == 200
+    assert any(row["action"] == "document.acl_revoked" for row in allowed.json())
+
+    # An explicitly assigned workspace admin receives the same audit capability.
+    with Session(api_context["engine"]) as db:
+        member = db.query(WorkspaceMember).filter_by(
+            workspace_id=workspace_id,
+            user_id=api_context["member"],
+        ).one()
+        member.role = "admin"
+        db.commit()
+
+    admin_response = client.get(audit_url, headers=member_headers)
+    assert admin_response.status_code == 200
+    assert any(row["resource_id"] == "http-restricted-doc" for row in admin_response.json())
