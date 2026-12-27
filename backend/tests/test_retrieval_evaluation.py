@@ -124,7 +124,7 @@ def test_retrieval_evaluator_does_not_count_invalid_required_citation_as_covered
         "answer_citation_labels": ["S1"],
         "valid_citation_labels": [],
     }
-    dataset.write_text(json.dumps(case) + "\\n", encoding="utf-8")
+    dataset.write_text(json.dumps(case) + "\n", encoding="utf-8")
 
     report = evaluate_retrieval_dataset(dataset)
 
