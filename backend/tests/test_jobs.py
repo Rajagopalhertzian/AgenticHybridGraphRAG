@@ -18,6 +18,17 @@ def test_ingestion_job_id_uses_rq_safe_characters(monkeypatch):
 
     assert job.id.startswith("ingest-doc-123-")
     assert ":" not in job.id
+    assert queue.kwargs["retry"].max == 3
+    assert queue.kwargs["retry"].intervals == [10, 30, 90]
+
+
+def test_ingestion_retry_is_disabled_by_default(monkeypatch):
+    queue = FakeQueue()
+    monkeypatch.setattr(jobs, "job_queue", lambda name: queue)
+
+    jobs.enqueue_ingestion("doc-456")
+
+    assert queue.kwargs["retry"] is None
 
 
 def test_evaluation_job_id_uses_rq_safe_characters(monkeypatch):
