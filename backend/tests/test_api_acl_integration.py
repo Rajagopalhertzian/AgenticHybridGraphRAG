@@ -6,6 +6,7 @@ retrieval backends are stubbed only where a route delegates to graph retrieval.
 from pathlib import Path
 
 import pytest
+import json
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -13,9 +14,10 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
-from app.models.entities import Chunk, Document, User, Workspace, WorkspaceMember
+from app.models.entities import Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask
 from app.main import app
 import app.api.advanced_routes as advanced_routes
+import app.api.routes as api_routes
 
 
 @pytest.fixture
@@ -157,3 +159,25 @@ def test_http_graph_route_rejects_non_member_workspace(api_context):
         headers=_headers(api_context["outsider"]),
     )
     assert response.status_code == 404
+
+
+
+def test_http_document_delete_persists_workspace_scoped_external_cleanup(api_context):
+    client = api_context["client"]
+    headers = _headers(api_context["owner"])
+    response = client.delete("/api/v1/documents/http-shared-doc", headers=headers)
+
+    assert response.status_code == 200
+    assert response.json() == {"deleted": True}
+
+    with Session(api_context["engine"]) as db:
+        assert db.get(Document, "http-shared-doc") is None
+        tasks = db.query(IndexCleanupTask).filter_by(
+            document_id="http-shared-doc"
+        ).all()
+        assert {task.resource_type for task in tasks} == {"vector", "graph"}
+        assert all(task.workspace_id == "http-workspace" for task in tasks)
+        assert all(json.loads(task.chunk_ids_json) == ["http-shared-chunk"] for task in tasks)
+
+    # The route no longer performs best-effort direct calls that can be
+    # swallowed while leaving orphaned external index artifacts behind.
