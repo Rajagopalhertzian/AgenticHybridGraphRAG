@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     query_concurrency_lease_seconds: int = 300
     mcp_allowed_hosts: str = "localhost,localhost:*,127.0.0.1,127.0.0.1:*,testserver,testserver:*"
     cors_origins: str = "http://localhost:5173"
+    trusted_proxy_ips: str = ""
 
     @field_validator("cors_origins")
     @classmethod
@@ -112,6 +113,20 @@ class Settings(BaseSettings):
                 normalized.append(normalized_entry)
         if not normalized:
             raise ValueError("MCP_ALLOWED_HOSTS must contain at least one explicit host")
+        return ",".join(normalized)
+
+    @field_validator("trusted_proxy_ips")
+    @classmethod
+    def validate_trusted_proxy_ips(cls, value: str) -> str:
+        entries = [item.strip() for item in value.split(",") if item.strip()]
+        normalized = []
+        for entry in entries:
+            try:
+                address = str(ipaddress.ip_address(entry))
+            except ValueError as exc:
+                raise ValueError("TRUSTED_PROXY_IPS must contain exact IPv4 or IPv6 addresses; CIDRs and wildcards are not supported") from exc
+            if address not in normalized:
+                normalized.append(address)
         return ",".join(normalized)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
