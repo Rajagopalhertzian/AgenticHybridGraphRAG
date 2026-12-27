@@ -43,7 +43,7 @@ def process_document(db, document_id: str):
     previous_chunk_ids = [chunk.id for chunk in previous_chunks]
     staged_chunk_ids = []
     generation_id = str(uuid4())
-    was_indexed = previous_status == "indexed" and bool(previous_chunk_ids)
+    was_indexed = previous_status == "indexed" and bool(previous_generation_id or previous_chunk_ids)
 
     generation = IndexGeneration(
         id=generation_id,
