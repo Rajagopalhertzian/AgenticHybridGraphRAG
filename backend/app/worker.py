@@ -10,6 +10,12 @@ def process_document_job(document_id: str):
         process_document(db, document_id)
     finally:
         db.close()
+        try:
+            from app.services.jobs import enqueue_cleanup_outbox
+            enqueue_cleanup_outbox()
+        except Exception:
+            # Durable rows remain for the next startup or maintenance sweep.
+            pass
 
 def process_evaluation_job(run_id: str):
     db = SessionLocal()
