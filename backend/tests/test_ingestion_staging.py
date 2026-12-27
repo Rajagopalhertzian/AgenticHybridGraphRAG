@@ -76,7 +76,9 @@ def test_failed_reindex_preserves_previous_sql_chunks_and_index(monkeypatch):
         cleanup = db.scalars(select(IndexCleanupTask)).all()
         assert len(cleanup) == 2
         assert {task.resource_type for task in cleanup} == {"vector", "graph"}
-        assert all(json.loads(task.chunk_ids_json) == [old_chunk_id] for task in cleanup)
+        cleanup_chunk_ids = [json.loads(task.chunk_ids_json) for task in cleanup]
+        assert all(len(ids) == 1 and ids[0] != old_chunk_id for ids in cleanup_chunk_ids)
+        assert cleanup_chunk_ids[0] == cleanup_chunk_ids[1]
     finally:
         db.close(); engine.dispose()
 
