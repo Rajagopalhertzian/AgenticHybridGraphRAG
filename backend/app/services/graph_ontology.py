@@ -26,7 +26,7 @@ def canonical_entity_name(value: object) -> str:
     if not isinstance(value, str):
         return ""
     normalized = unicodedata.normalize("NFKC", value)
-    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    normalized = re.sub(r"\s+", " ", normalized).strip()
     if len(normalized) > MAX_ENTITY_LENGTH:
         normalized = normalized[:MAX_ENTITY_LENGTH].rstrip()
     if not normalized or not any(char.isalnum() for char in normalized):
