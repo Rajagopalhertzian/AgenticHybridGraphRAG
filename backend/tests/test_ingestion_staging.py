@@ -1,9 +1,10 @@
+import json
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
-from app.models.entities import User, Workspace, Document, Chunk, IndexGeneration
+from app.models.entities import User, Workspace, Document, Chunk, IndexGeneration, IndexCleanupTask
 from app.services import ingestion
 
 
@@ -76,8 +77,10 @@ def test_failed_reindex_preserves_previous_sql_chunks_and_index(monkeypatch):
         assert [chunk.id for chunk in chunks] == [old_chunk_id]
         failed = db.scalars(select(IndexGeneration).where(IndexGeneration.document_id == document_id)).all()
         assert sorted(item.status for item in failed) == ["active", "failed"]
-        assert old_chunk_id not in cleaned
-        assert len(cleaned) == 1
+        cleanup = db.scalars(select(IndexCleanupTask)).all()
+        assert len(cleanup) == 2
+        assert {task.resource_type for task in cleanup} == {"vector", "graph"}
+        assert all(json.loads(task.chunk_ids_json) == [old_chunk_id] for task in cleanup)
     finally:
         db.close(); engine.dispose()
 
@@ -107,7 +110,9 @@ def test_successful_reindex_activates_new_chunks_then_retires_old(monkeypatch):
         assert document.active_generation_id is not None
         generations = db.scalars(select(IndexGeneration).where(IndexGeneration.document_id == document_id)).all()
         assert sorted(g.status for g in generations) == ["active", "retired"]
-        assert retired_vectors == [old_chunk_id]
-        assert retired_graph_chunks == [old_chunk_id]
+        cleanup = db.scalars(select(IndexCleanupTask)).all()
+        assert len(cleanup) == 2
+        assert {task.resource_type for task in cleanup} == {"vector", "graph"}
+        assert all(json.loads(task.chunk_ids_json) == [old_chunk_id] for task in cleanup)
     finally:
         db.close(); engine.dispose()
