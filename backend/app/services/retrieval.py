@@ -27,10 +27,14 @@ def retrieve(db: Session, workspace_id: str, question: str, top_k: int = 6,
             bm25 = BM25Okapi([tokens(c.text) or ["_empty_"] for c in chunks])
             scores = bm25.get_scores(query_tokens)
             lexical = sorted(zip(chunks, scores), key=lambda pair: pair[1], reverse=True)[:top_k * 3]
+    active_chunk_ids = {chunk.id for chunk, _ in rows}
     fused, payloads = {}, {}
     for rank, point in enumerate(dense, 1):
         p = point.payload or {}
         cid = str(p.get("chunk_id", point.id))
+        # Ignore stale vector points left behind by a failed best-effort cleanup.
+        if cid not in active_chunk_ids:
+            continue
         fused[cid] = fused.get(cid, 0) + 1 / (60 + rank)
         payloads[cid] = {"chunk_id": cid, "text": p.get("text", ""),
             "page_number": p.get("page_number", 1), "document_id": p.get("document_id")}
