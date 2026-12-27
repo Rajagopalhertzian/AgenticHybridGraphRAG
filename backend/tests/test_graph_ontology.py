@@ -17,7 +17,7 @@ from app.services.graph_ontology import (
     [
         ("  OpenAI   Inc. ", "OpenAI Inc."),
         ("ＡＣＭＥ", "ACME"),
-        ("\\tGraph   RAG\\n", "Graph RAG"),
+        ("\tGraph   RAG\n", "Graph RAG"),
         ("!!!", ""),
         (None, ""),
         (123, ""),
