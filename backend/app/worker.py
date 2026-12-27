@@ -25,6 +25,13 @@ def process_cleanup_outbox_job():
 
     db = SessionLocal()
     try:
-        return process_cleanup_outbox(db, limit=100)
+        result = process_cleanup_outbox(db, limit=100)
+        if result["retrying"]:
+            from app.services.jobs import enqueue_cleanup_outbox
+            enqueue_cleanup_outbox(result["next_retry_seconds"] or 30)
+        elif result["completed"] >= 100:
+            from app.services.jobs import enqueue_cleanup_outbox
+            enqueue_cleanup_outbox()
+        return result
     finally:
         db.close()
