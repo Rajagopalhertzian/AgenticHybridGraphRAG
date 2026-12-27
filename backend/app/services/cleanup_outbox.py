@@ -57,7 +57,7 @@ def process_cleanup_outbox(db, *, limit: int = 50) -> dict:
     if tasks:
         db.commit()
 
-    counts = {"completed": 0, "retrying": 0, "dead": 0}
+    counts = {"completed": 0, "retrying": 0, "dead": 0, "next_retry_seconds": None}
     for task_id in task_ids:
         task = db.get(IndexCleanupTask, task_id)
         if not task:
@@ -85,6 +85,8 @@ def process_cleanup_outbox(db, *, limit: int = 50) -> dict:
                 task.status = "pending"
                 delay = min(30 * (2 ** (task.attempts - 1)), 3600)
                 task.next_attempt_at = datetime.now(timezone.utc) + timedelta(seconds=delay)
+                current = counts["next_retry_seconds"]
+                counts["next_retry_seconds"] = delay if current is None else min(current, delay)
                 counts["retrying"] += 1
         db.commit()
     return counts
