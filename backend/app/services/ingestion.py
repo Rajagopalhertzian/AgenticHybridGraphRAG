@@ -5,6 +5,7 @@ from uuid import uuid4
 from sqlalchemy import delete, select
 
 from app.models.entities import Document, Chunk, IndexGeneration
+from app.services.cleanup_outbox import add_cleanup_tasks
 from app.services.parser import parse_pdf
 from app.services.chunker import chunk_pages
 from app.services.vector_store import upsert_chunks, delete_chunks
@@ -153,19 +154,10 @@ def process_document(db, document_id: str):
         activation_doc.entity_count = len(extracted_entities)
         activation_doc.duration_ms = int((time.perf_counter() - started) * 1000)
         activation_doc.error = None
+        # Cleanup intent is committed atomically with the active-generation
+        # pointer. A worker can retry it after process or dependency failure.
+        add_cleanup_tasks(db, document_id, activation_doc.workspace_id, retired_chunk_ids)
         db.commit()
-
-        # Retire the generation that was active at the serialized switch.
-        # Historical SQL chunks remain; stale vector/graph evidence is filtered.
-        if retired_chunk_ids:
-            try:
-                delete_chunks(retired_chunk_ids)
-            except Exception:
-                pass
-            try:
-                delete_document_claims(document_id, retired_chunk_ids)
-            except Exception:
-                pass
 
     except Exception as exc:
         db.rollback()
@@ -173,14 +165,7 @@ def process_document(db, document_id: str):
         # active-generation pointer or delete the previous generation on failure.
         if staged_chunk_ids:
             try:
-                delete_chunks(staged_chunk_ids)
-            except Exception:
-                pass
-            try:
-                delete_document_claims(doc.id, staged_chunk_ids)
-            except Exception:
-                pass
-            try:
+                add_cleanup_tasks(db, doc.id, doc.workspace_id, staged_chunk_ids)
                 db.execute(delete(Chunk).where(Chunk.id.in_(staged_chunk_ids)))
                 db.commit()
             except Exception:
