@@ -253,3 +253,17 @@ This is a staged engineering plan, not a claim of production security certificat
 - Remaining operator acceptance: deploy the current main commit; apply migrations; confirm API and worker health; run the smoke-check script against the deployment with AGENTIC_HYBRID_GRAPHRAG_TOKEN; verify MCP bearer token and allowed-host/origin settings; perform evidence-backed REST chat and read-only MCP checks in a non-production workspace; validate Redis lease heartbeat with multiple API workers.
 - Phase 5 live deployment and multi-worker checks are prerequisites for final release sign-off. No production deployment URL or live runtime access is configured here, so these checks remain pending rather than being marked passed.
 - CI does not prove production security, multi-worker lease behavior, retrieval quality, model grounding, provider billing accuracy or deployment availability; those require live, representative validation.
+
+
+## Phase 18 — Ontology-aware safe graph traversal
+
+**Implementation added; CI verification pending.**
+
+- Introduced a deterministic traversal policy for bounded depth (1–3), result limits (1–50), entity terms and document-ID filters.
+- Graph traversal uses fixed ontology relationship types in Cypher; caller-supplied entity terms and document IDs remain parameters and are never interpolated into query text.
+- Direct claims are explicitly constrained to the requested workspace and authorized document IDs.
+- Expanded paths require every node and claim to belong to the same workspace, and every traversed claim to originate from the caller's authorized document filter. Empty ACL scopes return before opening a graph connection.
+- Path expansion is bounded to a maximum of six graph relationships (three claim hops); results are deduplicated and capped.
+- Added policy and mocked graph-store tests for depth/limit clamping, input normalization, workspace/document ACL query conditions, bounded traversal, and injection-shaped entity terms.
+- Graph evidence is still validated against canonical SQL documents/chunks and document access permissions in QueryService before use in answer generation.
+- CI does not substitute for a live Neo4j integration test on representative ACL data; that remains part of deployment acceptance.
