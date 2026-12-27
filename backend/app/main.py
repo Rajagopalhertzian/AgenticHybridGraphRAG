@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import Base, engine, SessionLocal
@@ -77,10 +78,11 @@ async def lifespan(app: FastAPI):
 
 app=FastAPI(title=settings.app_name,version="0.2.0",lifespan=lifespan)
 app.middleware("http")(observability_middleware)
-app.middleware("http")(security_headers_middleware)
 app.middleware("http")(rate_limit_middleware)
 app.add_middleware(CORSMiddleware,allow_origins=[x.strip() for x in settings.cors_origins.split(",") if x.strip()],allow_credentials=True,
     allow_methods=["*"],allow_headers=["*"])
+# Keep security headers outside CORS so preflight responses receive them too.
+app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers_middleware)
 app.include_router(router,prefix="/api/v1")
 app.include_router(advanced_router,prefix="/api/v1")
 app.include_router(feedback_analytics_router,prefix="/api/v1")
