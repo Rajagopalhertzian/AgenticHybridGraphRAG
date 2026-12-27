@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import Base, engine, SessionLocal
-from app.models.entities import Document, EvaluationRun
+from app.models.entities import Document, EvaluationRun, IndexCleanupTask
 from sqlalchemy import select
 from rq.job import Job
 from app.services.jobs import job_queue, enqueue_ingestion, enqueue_evaluation, evaluation_job_id
@@ -15,7 +15,7 @@ from app.api.routes import router
 from app.api.advanced_routes import router as advanced_router
 from app.api.feedback_analytics import router as feedback_analytics_router
 from app.services.vector_store import ensure_collection
-from app.services.jobs import redis_connection
+from app.services.jobs import redis_connection, enqueue_cleanup_outbox
 from app.mcp_server import mcp, mcp_http_app
 
 @asynccontextmanager
@@ -43,6 +43,12 @@ async def lifespan(app: FastAPI):
             job=enqueue_ingestion(doc.id,retry=True);doc.ingestion_job_id=job.id;db.commit()
     except Exception as exc:
         app.state.ingestion_recovery_error=str(exc)[:300]
+    try:
+        pending_cleanup = db.scalar(select(IndexCleanupTask.id).where(IndexCleanupTask.status == "pending").limit(1))
+        if pending_cleanup:
+            enqueue_cleanup_outbox()
+    except Exception as exc:
+        app.state.cleanup_recovery_error=str(exc)[:300]
     try:
         runs=db.scalars(select(EvaluationRun).where(EvaluationRun.status.in_(["queued","running"]))).all()
         for run in runs:
