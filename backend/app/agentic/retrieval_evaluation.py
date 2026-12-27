@@ -94,8 +94,10 @@ def evaluate_retrieval_dataset(dataset_path: str | Path, *, k: int = 5) -> dict[
             citation_precision = (
                 len(valid_answer_citations) / len(answer_citations) if answer_citations else 0.0
             )
+            # A required citation only counts as covered when it is both
+            # present in the answer and valid for this case's retrieved evidence.
             citation_coverage = (
-                len(required_citations.intersection(answer_citations)) / len(required_citations)
+                len(required_citations.intersection(valid_answer_citations)) / len(required_citations)
                 if required_citations else 0.0
             )
             metrics = {
