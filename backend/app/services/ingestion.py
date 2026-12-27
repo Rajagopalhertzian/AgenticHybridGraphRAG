@@ -105,39 +105,65 @@ def process_document(db, document_id: str):
             if i % max(1, len(created) // 10) == 0:
                 _progress(db, doc, "graph_extraction", 65 + int(30 * (i + 1) / len(created)))
 
-        # The SQL transaction is the authoritative generation switch. Previous
-        # chunks remain as historical records; retrieval only reads the active ID.
+        # Serialize the pointer switch per document. If two re-index jobs overlap,
+        # the second activation retires whichever generation is active at commit
+        # time, not merely the generation that was active when that job started.
+        activation_doc = db.scalar(
+            select(Document).where(Document.id == document_id).with_for_update()
+        )
+        if not activation_doc:
+            raise ValueError("Document disappeared before generation activation")
+        current_generation_id = activation_doc.active_generation_id
+        if current_generation_id:
+            retired_chunk_ids = db.scalars(
+                select(Chunk.id).where(
+                    Chunk.document_id == document_id,
+                    Chunk.generation_id == current_generation_id,
+                )
+            ).all()
+        else:
+            retired_chunk_ids = db.scalars(
+                select(Chunk.id).where(
+                    Chunk.document_id == document_id,
+                    Chunk.generation_id.is_(None),
+                )
+            ).all()
+
         now = datetime.now(timezone.utc)
+        active_generations = db.scalars(
+            select(IndexGeneration).where(
+                IndexGeneration.document_id == document_id,
+                IndexGeneration.status == "active",
+            )
+        ).all()
+        for active_generation in active_generations:
+            active_generation.status = "retired"
+            active_generation.retired_at = now
         generation.status = "active"
         generation.chunk_count = len(created)
         generation.activated_at = now
         generation.error = None
-        if previous_generation_id:
-            previous_generation = db.get(IndexGeneration, previous_generation_id)
-            if previous_generation:
-                previous_generation.status = "retired"
-                previous_generation.retired_at = now
-        doc.active_generation_id = generation_id
-        doc.status = "indexed"
-        doc.stage = "indexed"
-        doc.progress = 100
-        doc.chunk_count = len(created)
-        doc.token_count = sum(max(1, len(item["text"]) // 4) for item in created)
-        doc.relation_count = claim_count
-        doc.entity_count = len(extracted_entities)
-        doc.duration_ms = int((time.perf_counter() - started) * 1000)
-        doc.error = None
+        activation_doc.active_generation_id = generation_id
+        activation_doc.status = "indexed"
+        activation_doc.stage = "indexed"
+        activation_doc.progress = 100
+        activation_doc.chunk_count = len(created)
+        activation_doc.token_count = sum(max(1, len(item["text"]) // 4) for item in created)
+        activation_doc.relation_count = claim_count
+        activation_doc.entity_count = len(extracted_entities)
+        activation_doc.duration_ms = int((time.perf_counter() - started) * 1000)
+        activation_doc.error = None
         db.commit()
 
-        # Retire old external artifacts after activation. SQL retains historical
-        # chunks and generation metadata; stale vector/graph evidence is removed.
-        if previous_chunk_ids:
+        # Retire the generation that was active at the serialized switch.
+        # Historical SQL chunks remain; stale vector/graph evidence is filtered.
+        if retired_chunk_ids:
             try:
-                delete_chunks(previous_chunk_ids)
+                delete_chunks(retired_chunk_ids)
             except Exception:
                 pass
             try:
-                delete_document_claims(doc.id, previous_chunk_ids)
+                delete_document_claims(document_id, retired_chunk_ids)
             except Exception:
                 pass
 
