@@ -90,3 +90,13 @@ async def rate_limit_middleware(request:Request,call_next):
 
 def metrics_response():
     return Response(generate_latest(),media_type=CONTENT_TYPE_LATEST)
+
+
+async def security_headers_middleware(request: Request, call_next):
+    """Apply baseline browser security headers to every FastAPI response."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response

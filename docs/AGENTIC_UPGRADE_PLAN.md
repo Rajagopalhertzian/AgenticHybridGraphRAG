@@ -107,6 +107,14 @@ CI uses Node.js 24-compatible GitHub Actions releases (`checkout@v5`, `setup-nod
 - CI acceptance includes HTTP regressions for restricted document reads, upload deduplication, evaluation and dataset evidence, audit-log roles, conversation membership revocation and conversation source-ACL revocation; MCP tests cover membership revocation and restricted-document access across all read-only tools.
 - CI is necessary but does not certify production security. Deployment, migrations, runtime configuration, multi-worker behavior and live tenant-isolation checks remain operational acceptance tasks.
 
+## Phase 25 — Production security and deployment acceptance
+
+**In progress; first implementation slice submitted for CI verification. Live deployment acceptance remains blocked until a reachable deployment URL and runtime access are available.**
+
+- Add baseline HTTP response headers (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and restrictive Permissions-Policy) through application middleware, with regression coverage. This does not claim TLS enforcement, HSTS, or a Content Security Policy; those require confirmed reverse-proxy and frontend deployment contracts.
+- Next: validate CORS origin/method/header requirements against actual frontend and MCP traffic; document and test trusted-proxy boundaries; verify production migration entrypoint and startup recovery; exercise readiness and worker/Redis lease behavior under a live multi-worker deployment.
+- Operational acceptance remains separate from CI: run authenticated REST and read-only MCP smoke tests against the deployed service, verify migrations and dependency health, and test tenant isolation and lease renewal across API workers.
+
 ## Acceptance criteria
 
 1. No document from another workspace or unauthorized restricted document can reach model context, citations, REST responses or MCP results.

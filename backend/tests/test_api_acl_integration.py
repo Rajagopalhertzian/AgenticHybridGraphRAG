@@ -564,3 +564,20 @@ def test_conversation_history_revalidates_source_document_acl(api_context):
     assert "PRIVATE RESTRICTED ANSWER" not in after_revocation.text
     assert "LEGACY UNVERIFIED ANSWER" not in after_revocation.text
     assert "What does the restricted document say?" in after_revocation.text
+
+
+def test_cors_preflight_response_includes_baseline_security_headers(api_context):
+    response = api_context["client"].options(
+        "/api/v1/workspaces/http-workspace/chat",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"

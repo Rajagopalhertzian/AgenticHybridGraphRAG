@@ -79,3 +79,22 @@ def test_query_metrics_use_bounded_labels_and_record_aggregate_values():
     assert "tenant-secret-id" not in exposition
     assert "user-specific-value" not in exposition
     assert 'mode="other",quality="unknown"' in exposition
+
+
+def test_security_headers_middleware_sets_baseline_headers_and_preserves_existing_values():
+    from starlette.responses import Response
+    from app.core.observability import security_headers_middleware
+
+    request = SimpleNamespace()
+
+    async def next_handler(_request):
+        response = Response("ok")
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        return response
+
+    response = asyncio.run(security_headers_middleware(request, next_handler))
+
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
