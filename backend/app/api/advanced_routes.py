@@ -1,15 +1,16 @@
 import csv, io, json, uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Response
 from fastapi.responses import FileResponse
-from sqlalchemy import select, delete, update
+from sqlalchemy import select, delete, update, func
 from sqlalchemy.orm import Session
 from rq.job import Job
 from app.core.database import get_db
 from app.core.security import get_current_user, require_document_access
 from app.core.config import settings
 from app.models.entities import (User, Workspace, WorkspaceMember, Document, DocumentPermission, AuditEvent, Chunk, Conversation,
-    Message, GoldenDataset, GoldenDatasetVersion, GoldenCase, EvaluationRun, EvaluationResult, AnswerFeedback)
+    Message, GoldenDataset, GoldenDatasetVersion, GoldenCase, EvaluationRun, EvaluationResult, AnswerFeedback, IndexCleanupTask)
 from app.schemas import DatasetCreate, GoldenCaseCreate, EvaluationCreate, FeedbackCreate, ConversationUpdate, DocumentPermissionCreate
 from app.services.jobs import enqueue_ingestion, job_queue
 from app.services.graph_store import graph_search
@@ -419,3 +420,124 @@ def compare_evaluations(workspace_id:str,run_a:str,run_b:str,db:Session=Depends(
                     "delta_b_minus_a":(vb-va) if isinstance(va,(int,float)) and isinstance(vb,(int,float)) else None}
     return {"run_a":{"id":a.id,"dataset_version":a.dataset_version,"status":a.status},
         "run_b":{"id":b.id,"dataset_version":b.dataset_version,"status":b.status},"comparison":comparison}
+
+def require_workspace_admin(db, workspace_id, user):
+    """Only workspace owners/admins may inspect or replay infrastructure cleanup."""
+    membership = db.scalar(select(WorkspaceMember).where(
+        WorkspaceMember.workspace_id == workspace_id,
+        WorkspaceMember.user_id == user.id,
+    ))
+    if not membership:
+        raise HTTPException(404, "Workspace not found")
+    workspace = db.get(Workspace, workspace_id)
+    if not workspace or (workspace.owner_id != user.id and membership.role not in {"owner", "admin"}):
+        raise HTTPException(403, "Workspace administrator access required")
+    return workspace
+
+
+@router.get("/workspaces/{workspace_id}/ops/cleanup")
+def cleanup_operations_summary(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_workspace_admin(db, workspace_id, user)
+    rows = db.execute(
+        select(IndexCleanupTask.status, IndexCleanupTask.resource_type, func.count(IndexCleanupTask.id))
+        .where(IndexCleanupTask.workspace_id == workspace_id)
+        .group_by(IndexCleanupTask.status, IndexCleanupTask.resource_type)
+    ).all()
+    counts = {status: {"vector": 0, "graph": 0, "total": 0}
+              for status in ("pending", "processing", "completed", "dead")}
+    for status, resource_type, count in rows:
+        counts.setdefault(status, {"vector": 0, "graph": 0, "total": 0})
+        counts[status][resource_type] = count
+        counts[status]["total"] += count
+    oldest_pending = db.scalar(
+        select(func.min(IndexCleanupTask.created_at)).where(
+            IndexCleanupTask.workspace_id == workspace_id,
+            IndexCleanupTask.status == "pending",
+        )
+    )
+    oldest_age_seconds = None
+    if oldest_pending:
+        created = oldest_pending.replace(tzinfo=timezone.utc) if oldest_pending.tzinfo is None else oldest_pending
+        oldest_age_seconds = max(0, int((datetime.now(timezone.utc) - created).total_seconds()))
+    return {
+        "workspace_id": workspace_id,
+        "counts": counts,
+        "oldest_pending_age_seconds": oldest_age_seconds,
+        "dead_letter_count": counts.get("dead", {}).get("total", 0),
+    }
+
+
+@router.get("/workspaces/{workspace_id}/ops/cleanup/tasks")
+def list_cleanup_operations(
+    workspace_id: str,
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_workspace_admin(db, workspace_id, user)
+    if status is not None and status not in {"pending", "processing", "completed", "dead"}:
+        raise HTTPException(422, "Unsupported cleanup task status")
+    limit = max(1, min(limit, 200))
+    offset = max(0, offset)
+    query = select(IndexCleanupTask).where(IndexCleanupTask.workspace_id == workspace_id)
+    if status:
+        query = query.where(IndexCleanupTask.status == status)
+    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+    tasks = db.scalars(query.order_by(IndexCleanupTask.created_at.desc())
+                       .offset(offset).limit(limit)).all()
+    return {
+        "total": total,
+        "items": [{
+            "id": task.id,
+            "document_id": task.document_id,
+            "resource_type": task.resource_type,
+            "chunk_ids": json.loads(task.chunk_ids_json or "[]"),
+            "status": task.status,
+            "attempts": task.attempts,
+            "next_attempt_at": task.next_attempt_at,
+            "locked_at": task.locked_at,
+            "last_error": task.last_error,
+            "created_at": task.created_at,
+            "completed_at": task.completed_at,
+        } for task in tasks],
+    }
+
+
+@router.post("/workspaces/{workspace_id}/ops/cleanup/tasks/{task_id}/retry")
+def retry_cleanup_operation(
+    workspace_id: str,
+    task_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    require_workspace_admin(db, workspace_id, user)
+    task = db.scalar(select(IndexCleanupTask).where(
+        IndexCleanupTask.id == task_id,
+        IndexCleanupTask.workspace_id == workspace_id,
+    ).with_for_update())
+    if not task:
+        raise HTTPException(404, "Cleanup task not found")
+    if task.status != "dead":
+        raise HTTPException(409, "Only dead-letter cleanup tasks can be replayed")
+    task.status = "pending"
+    task.attempts = 0
+    task.next_attempt_at = datetime.now(timezone.utc)
+    task.locked_at = None
+    task.last_error = None
+    task.completed_at = None
+    audit(db, user, workspace_id, "cleanup_task.replayed", "index_cleanup_task", task.id,
+          {"resource_type": task.resource_type, "document_id": task.document_id})
+    db.commit()
+    try:
+        from app.services.jobs import enqueue_cleanup_outbox
+        enqueue_cleanup_outbox()
+    except Exception:
+        # The pending outbox row is durable and startup recovery will enqueue it.
+        pass
+    return {"id": task.id, "status": task.status, "attempts": task.attempts}
