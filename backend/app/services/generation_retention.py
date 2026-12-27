@@ -26,6 +26,7 @@ def collect_retired_generations(
     *,
     retention_days: int = DEFAULT_RETENTION_DAYS,
     limit: int = 50,
+    workspace_id: str | None = None,
     dry_run: bool = False,
 ) -> dict:
     """Schedule safe external cleanup, then purge eligible retired SQL history.
@@ -37,7 +38,7 @@ def collect_retired_generations(
         raise ValueError("retention_days must be at least 1")
     limit = max(1, min(int(limit), MAX_BATCH_SIZE))
     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
-    candidates = db.scalars(
+    query = (
         select(IndexGeneration)
         .join(Document, Document.id == IndexGeneration.document_id)
         .where(
@@ -48,7 +49,10 @@ def collect_retired_generations(
         .order_by(IndexGeneration.created_at)
         .limit(limit)
         .with_for_update(skip_locked=True)
-    ).all()
+    )
+    if workspace_id is not None:
+        query = query.where(IndexGeneration.workspace_id == workspace_id)
+    candidates = db.scalars(query).all()
 
     result = {
         "examined": len(candidates),
