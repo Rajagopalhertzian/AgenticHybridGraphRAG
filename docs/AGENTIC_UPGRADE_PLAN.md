@@ -338,4 +338,6 @@ This is a staged engineering plan, not a claim of production security certificat
 - Add HTTP-level regressions proving another workspace member cannot enumerate, inspect, export, cancel or compare a run that contains restricted-document evidence.
 - Re-check current document read ACLs for every chunk referenced by live golden cases and immutable dataset-version snapshots before returning, exporting, mutating, or evaluating a dataset.
 - Add HTTP regressions proving restricted reference answers and chunk IDs remain inaccessible to workspace members after ACL revocation, including historical versions.
+- Restrict workspace audit-log reads to workspace owners and explicitly assigned admins; ordinary membership must not expose ACL-change history, resource identifiers or administrative metadata.
+- Add HTTP regressions proving members are denied while workspace owners and admins can inspect audit events.
 - Continue the acceptance pass across REST, MCP, retrieval evidence, graph traversal and workspace-scoped cleanup. A passing CI suite is necessary but does not replace live deployment verification.
