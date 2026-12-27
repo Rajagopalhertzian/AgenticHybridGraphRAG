@@ -3,7 +3,16 @@
 The graph store uses only fixed ontology relationship patterns. Caller-provided
 names, filters, depth and limits remain Cypher parameters or bounded integers.
 """
-import re\nimport unicodedata\n\n\ndef _clean_entity(value: object) -> str:\n    if not isinstance(value, str):\n        return ""\n    normalized = unicodedata.normalize("NFKC", value)\n    normalized = re.sub(r"\\s+", " ", normalized).strip()[:240].rstrip()\n    return normalized if any(char.isalnum() for char in normalized) else ""
+import re
+import unicodedata
+
+
+def _clean_entity(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    normalized = unicodedata.normalize("NFKC", value)
+    normalized = re.sub(r"\s+", " ", normalized).strip()[:240].rstrip()
+    return normalized if any(char.isalnum() for char in normalized) else ""
 
 MIN_DEPTH = 1
 MAX_DEPTH = 3
