@@ -10,7 +10,7 @@ A live document pointer is always authoritative and is never collected.
 import json
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, or_
 
 from app.models.entities import Chunk, Document, IndexCleanupTask, IndexGeneration
 from app.services.cleanup_outbox import add_cleanup_tasks
@@ -43,7 +43,7 @@ def collect_retired_generations(
         .where(
             IndexGeneration.status.in_(("retired", "failed")),
             IndexGeneration.created_at <= cutoff,
-            Document.active_generation_id != IndexGeneration.id,
+            or_(Document.active_generation_id.is_(None), Document.active_generation_id != IndexGeneration.id),
         )
         .order_by(IndexGeneration.created_at)
         .limit(limit)
