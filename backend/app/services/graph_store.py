@@ -7,6 +7,12 @@ from app.services.graph_ontology import (
     canonical_entity_key,
     normalize_claim,
 )
+from app.services.graph_traversal_policy import (
+    bounded_depth,
+    bounded_limit,
+    normalize_document_filter,
+    normalize_entity_terms,
+)
 
 ENTITY_CONSTRAINTS = (
     "CREATE CONSTRAINT entity_workspace_canonical_key IF NOT EXISTS "
@@ -188,44 +194,71 @@ def store_claims(workspace_id: str, document_id: str, chunk_id: str, claims: lis
 
 def graph_search(workspace_id: str, entity_names: list[str], limit: int = 20,
                  document_ids: list[str] | None = None, depth: int = 2):
-    depth = max(1, min(3, depth))
-    driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password))
+    """Retrieve bounded, workspace-scoped graph claims from authorized documents.
+
+    Traversal schema is fixed in Cypher; every claim and entity on expanded
+    paths is constrained to the caller workspace and authorized document set.
+    """
+    if not isinstance(workspace_id, str) or not workspace_id.strip():
+        return []
+    depth = bounded_depth(depth)
+    limit = bounded_limit(limit)
+    names = normalize_entity_terms(entity_names)
+    doc_ids = normalize_document_filter(document_ids)
+    if doc_ids == []:
+        return []
+
+    driver = GraphDatabase.driver(
+        settings.neo4j_uri,
+        auth=(settings.neo4j_username, settings.neo4j_password),
+    )
     try:
         with driver.session() as session:
-            names = [n.lower() for n in entity_names] if entity_names else None
             direct = session.run(
                 'MATCH (e:Entity {workspace_id:$ws})-[:SUBJECT_OF|OBJECT_OF]-(c:Claim) '
-                'WHERE ($names IS NULL OR any(term IN $names WHERE toLower(e.canonical_name) CONTAINS term)) '
+                'WHERE c.workspace_id=$ws '
+                'AND ($names IS NULL OR any(term IN $names WHERE toLower(e.canonical_name) CONTAINS term)) '
                 'AND ($doc_ids IS NULL OR c.document_id IN $doc_ids) '
                 'RETURN DISTINCT c.subject AS subject,c.predicate AS predicate,c.object AS object, '
                 'c.document_id AS document_id,c.chunk_id AS chunk_id,1 AS hop_count,'
                 '[c.subject,c.object] AS path_entities LIMIT $limit',
-                ws=workspace_id, names=names, doc_ids=document_ids, limit=limit)
+                ws=workspace_id, names=names, doc_ids=doc_ids, limit=limit,
+            )
             claims = [dict(row) for row in direct]
             if depth >= 2:
-                max_relationships = 4 if depth == 2 else 6
+                max_relationships = depth * 2
                 path_query = (
                     'MATCH path=(start:Entity {workspace_id:$ws})-[:SUBJECT_OF|OBJECT_OF*2..'
-                    + str(max_relationships) + ']-(finish:Entity {workspace_id:$ws}) '
-                    'WHERE ($names IS NULL OR any(term IN $names WHERE toLower(start.canonical_name) CONTAINS term)) '
+                    + str(max_relationships)
+                    + ']-(finish:Entity {workspace_id:$ws}) '
+                    'WHERE all(node IN nodes(path) WHERE node.workspace_id=$ws) '
+                    'AND all(node IN nodes(path) WHERE node:Entity OR node:Claim) '
+                    'AND ($names IS NULL OR any(term IN $names WHERE toLower(start.canonical_name) CONTAINS term)) '
+                    'WITH path '
+                    'WHERE all(c IN [node IN nodes(path) WHERE node:Claim | node] '
+                    'WHERE c.workspace_id=$ws AND ($doc_ids IS NULL OR c.document_id IN $doc_ids)) '
                     'WITH path UNWIND [node IN nodes(path) WHERE node:Claim] AS c '
-                    'WHERE c.workspace_id=$ws AND ($doc_ids IS NULL OR c.document_id IN $doc_ids) '
                     'RETURN DISTINCT c.subject AS subject,c.predicate AS predicate,c.object AS object,'
-                    'c.document_id AS document_id,c.chunk_id AS chunk_id,length(path)/2 AS hop_count,'
-                    '[node IN nodes(path) WHERE node:Entity | node.canonical_name] AS path_entities LIMIT $limit'
+                    'c.document_id AS document_id,c.chunk_id AS chunk_id,toInteger(length(path)/2) AS hop_count,'
+                    '[node IN nodes(path) WHERE node:Entity | node.canonical_name] AS path_entities '
+                    'LIMIT $limit'
                 )
-                expanded = session.run(path_query, ws=workspace_id, names=names, doc_ids=document_ids, limit=limit)
+                expanded = session.run(
+                    path_query, ws=workspace_id, names=names, doc_ids=doc_ids, limit=limit
+                )
                 claims.extend(dict(row) for row in expanded)
+
             unique = {}
             for claim in claims:
-                key = (claim.get("document_id"), claim.get("chunk_id"), claim.get("subject"),
-                       claim.get("predicate"), claim.get("object"))
+                key = (
+                    claim.get("document_id"), claim.get("chunk_id"),
+                    claim.get("subject"), claim.get("predicate"), claim.get("object"),
+                )
                 if key not in unique or claim.get("hop_count", 1) < unique[key].get("hop_count", 99):
                     unique[key] = claim
             return list(unique.values())[:limit]
     finally:
         driver.close()
-
 
 def delete_document_claims(document_id: str, chunk_ids: list[str] | None = None):
     driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password))
