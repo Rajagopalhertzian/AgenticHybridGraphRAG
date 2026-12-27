@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.security import oauth2_scheme
-from app.models.entities import Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask
+from app.models.entities import (Chunk, Document, User, Workspace, WorkspaceMember, IndexCleanupTask,\n    GoldenDataset, EvaluationRun, EvaluationResult)
 from app.main import app
 import app.api.advanced_routes as advanced_routes
 import app.api.routes as api_routes
@@ -240,3 +240,66 @@ def test_upload_returns_visible_duplicate_for_authorized_workspace_document(api_
         "status": "indexed",
         "duplicate": True,
     }
+
+
+def test_evaluation_runs_are_private_to_creator_and_require_current_source_access(api_context):
+    with Session(api_context["engine"]) as db:
+        dataset = GoldenDataset(
+            id="http-eval-dataset",
+            workspace_id=api_context["workspace"],
+            created_by=api_context["owner"],
+            name="Restricted source evaluation",
+        )
+        db.add(dataset)
+        db.flush()
+        run = EvaluationRun(
+            id="http-owner-eval",
+            workspace_id=api_context["workspace"],
+            dataset_id=dataset.id,
+            created_by=api_context["owner"],
+            status="completed",
+            document_ids_json=json.dumps(["http-restricted-doc"]),
+            summary_json=json.dumps({"hybrid": {"answer_correctness": 0.9}}),
+        )
+        db.add(run)
+        db.flush()
+        db.add(EvaluationResult(
+            run_id=run.id,
+            case_id="private-case",
+            question="What is the restricted project detail?",
+            answer="PRIVATE EVALUATION ANSWER",
+            reference_answer="PRIVATE REFERENCE ANSWER",
+            retrieval_mode="hybrid",
+            retrieved_chunk_ids_json=json.dumps(["http-restricted-chunk"]),
+            evidence_json=json.dumps([{
+                "document_id": "http-restricted-doc",
+                "text": "PRIVATE RESTRICTED EVIDENCE",
+            }]),
+            metrics_json=json.dumps({"answer_correctness": 0.9}),
+        ))
+        db.commit()
+
+    client = api_context["client"]
+    member_headers = _headers(api_context["member"])
+    owner_headers = _headers(api_context["owner"])
+    list_url = f"/api/v1/workspaces/{api_context['workspace']}/evaluations"
+    detail_url = "/api/v1/evaluations/http-owner-eval"
+    export_url = detail_url + "/export"
+    cancel_url = detail_url + "/cancel"
+    compare_url = (
+        f"/api/v1/workspaces/{api_context['workspace']}/evaluations/compare"
+        "?run_a=http-owner-eval&run_b=http-owner-eval"
+    )
+
+    assert client.get(list_url, headers=member_headers).json() == []
+    assert client.get(detail_url, headers=member_headers).status_code == 404
+    assert client.get(export_url, headers=member_headers).status_code == 404
+    assert client.post(cancel_url, headers=member_headers).status_code == 404
+    assert client.get(compare_url, headers=member_headers).status_code == 404
+
+    owner_runs = client.get(list_url, headers=owner_headers)
+    assert owner_runs.status_code == 200
+    assert [item["id"] for item in owner_runs.json()] == ["http-owner-eval"]
+    owner_detail = client.get(detail_url, headers=owner_headers)
+    assert owner_detail.status_code == 200
+    assert "PRIVATE RESTRICTED EVIDENCE" in owner_detail.text
