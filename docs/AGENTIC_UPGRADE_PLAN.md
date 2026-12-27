@@ -351,3 +351,8 @@ This is a staged engineering plan, not a claim of production security certificat
 - Restrict workspace audit-log reads to workspace owners and explicitly assigned admins; ordinary membership must not expose ACL-change history, resource identifiers or administrative metadata.
 - Add HTTP regressions proving members are denied while workspace owners and admins can inspect audit events.
 - Continue the acceptance pass across REST, MCP, retrieval evidence, graph traversal and workspace-scoped cleanup. A passing CI suite is necessary but does not replace live deployment verification.
+
+
+- Persist canonical source-document IDs on each new assistant conversation message and re-check current document ACLs before returning that answer in conversation history.
+- Hide legacy assistant messages without provenance and omit new answers if any contributing document is deleted, moved outside the conversation workspace, or no longer readable by the caller.
+- Add an HTTP regression for permission grant, history visibility, permission revocation, and fail-closed legacy history behavior.
