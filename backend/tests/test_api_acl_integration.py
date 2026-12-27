@@ -581,3 +581,24 @@ def test_cors_preflight_response_includes_baseline_security_headers(api_context)
     assert response.headers["X-Frame-Options"] == "DENY"
     assert response.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
     assert response.headers["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
+
+
+def test_cors_preflight_rejects_unapproved_method_and_header(api_context):
+    client = api_context["client"]
+    base_headers = {"Origin": "http://localhost:5173"}
+
+    bad_method = client.options(
+        "/api/v1/workspaces/http-workspace/chat",
+        headers={**base_headers, "Access-Control-Request-Method": "TRACE"},
+    )
+    assert bad_method.status_code == 400
+
+    bad_header = client.options(
+        "/api/v1/workspaces/http-workspace/chat",
+        headers={
+            **base_headers,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "x-unapproved-header",
+        },
+    )
+    assert bad_header.status_code == 400
