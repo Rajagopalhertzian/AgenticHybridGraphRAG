@@ -555,9 +555,7 @@ class QueryService:
                 not document
                 or document.workspace_id != workspace_id
                 or document.status != "indexed"
-                or (chunk.generation_id != document.active_generation_id)
-                if document.active_generation_id
-                else (chunk.generation_id is not None)
+                or (chunk.generation_id != document.active_generation_id if document.active_generation_id else chunk.generation_id is not None)
             ):
                 continue
             try:
