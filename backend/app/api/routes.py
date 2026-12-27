@@ -81,7 +81,14 @@ async def upload_document(workspace_id: str, file: UploadFile = File(...),
     digest = hashlib.sha256(content).hexdigest()
     duplicate = db.scalar(select(Document).where(Document.workspace_id == workspace_id, Document.file_hash == digest))
     if duplicate:
-        return {"document_id": duplicate.id, "status": duplicate.status, "duplicate": True}
+        # A content hash is not an authorization shortcut. Do not disclose the
+        # existence, identifier or processing state of an inaccessible document.
+        try:
+            require_document_access(db, duplicate, user, "read")
+        except HTTPException:
+            duplicate = None
+        if duplicate:
+            return {"document_id": duplicate.id, "status": duplicate.status, "duplicate": True}
     os.makedirs(settings.upload_dir, exist_ok=True)
     doc_id = str(uuid.uuid4())
     filename = Path(file.filename).name.replace("/", "_").replace(chr(92), "_")

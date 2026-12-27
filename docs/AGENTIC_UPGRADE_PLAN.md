@@ -321,3 +321,13 @@ This is a staged engineering plan, not a claim of production security certificat
 - Keep injection detection as a defense-in-depth risk signal only. It does not authorize or deny workspace/document access, and it is not a complete prompt-injection classifier.
 - Add a regression test for full-width Unicode plus zero-width marker obfuscation and extend the golden guardrail dataset.
 - Require the complete backend suite, guardrail golden evaluator, quality gate, frontend build and Compose validation before merge.
+
+
+## Phase 24 — Cross-tenant security acceptance
+
+**Implementation in progress; CI verification pending.**
+
+- Treat content-hash deduplication as an optimization, never as an authorization shortcut.
+- Ensure upload deduplication does not disclose the identifier or processing state of a restricted document to a workspace member who lacks read permission.
+- Add HTTP-level regressions for inaccessible restricted duplicates and authorized workspace-visible duplicates.
+- Continue the acceptance pass across REST, MCP, retrieval evidence, graph traversal and workspace-scoped cleanup. A passing CI suite is necessary but does not replace live deployment verification.
